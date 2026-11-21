@@ -6,6 +6,7 @@ import { serializeOrder } from "@/lib/serializers";
 import { computeDiscount, computeShipping } from "@/lib/pricing";
 import { formatINR } from "@/lib/format";
 import { sendEmail, emailButton } from "@/lib/email";
+import { notifyUser } from "@/lib/notifications";
 
 const orderWithItems = {
   items: true,
@@ -180,6 +181,15 @@ export async function POST(req: NextRequest) {
     if (!Array.isArray(body.items)) {
       await db.cartItem.deleteMany({ where: { userId: user.id } });
     }
+
+    // ---- "Order received" in-app notification (fire-and-forget) ----
+    notifyUser({
+      userId: user.id,
+      type: "ORDER",
+      title: `Order ${orderNumber} placed`,
+      body: `Thanks for your order! ${formatINR(order.total)} (${paymentMethod === "COD" ? "Cash on Delivery" : "Online Payment"}). We'll notify you as it progresses.`,
+      link: "/orders",
+    });
 
     // ---- "Order received" email (fire-and-forget — never blocks the response) ----
     const origin = req.headers.get("origin") || req.nextUrl.origin;

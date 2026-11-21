@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, ExternalLink, Loader2, MapPin, PackageCheck, PackageSearch, RefreshCw, Truck, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, ExternalLink, Loader2, MapPin, PackageCheck, PackageSearch, RefreshCw, Truck, Undo2, XCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "../shared/status-badge";
 import { api } from "@/lib/client-api";
 import { formatINR, formatDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 const JOURNEY: { key: string; label: string; desc: string; icon: typeof PackageSearch }[] = [
   { key: "PLACED", label: "Order Placed", desc: "We've received your order", icon: PackageSearch },
@@ -17,6 +19,37 @@ const JOURNEY: { key: string; label: string; desc: string; icon: typeof PackageS
   { key: "SHIPPED", label: "Shipped", desc: "On its way to you", icon: Truck },
   { key: "DELIVERED", label: "Delivered", desc: "Order delivered", icon: PackageCheck },
 ];
+
+// ---- Return (RMA) client types, matching the /api/returns response ----
+type ReturnRequest = {
+  id: string;
+  orderId: string;
+  status: string;
+  reason: string;
+  refundMode: string;
+  refundAmount: number;
+  pickupDate: string | null;
+  refundedAt: string | null;
+  createdAt: string;
+  order: { id: string; orderNumber: string };
+};
+
+const RETURN_STATUS_META: Record<string, { label: string; className: string }> = {
+  REQUESTED: { label: "Requested", className: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
+  APPROVED: { label: "Approved", className: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+  PICKUP_SCHEDULED: { label: "Pickup scheduled", className: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+  PICKED_UP: { label: "Picked up", className: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+  REFUND_INITIATED: { label: "Refund initiated", className: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300" },
+  REFUNDED: { label: "Refunded", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
+  REJECTED: { label: "Rejected", className: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300" },
+  CANCELLED: { label: "Cancelled", className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
+};
+
+const REFUND_MODE_NOTE: Record<string, string> = {
+  ORIGINAL: "The refund will be credited to your original payment method.",
+  BANK_TRANSFER: "The refund will be transferred to your bank account.",
+  UPI: "The refund will be credited to your UPI ID.",
+};
 
 type TrackedOrder = {
   orderNumber: string;
@@ -56,6 +89,17 @@ export function TrackView() {
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [form, setForm] = useState({ orderNumber: "", email: "" });
+  const [returns, setReturns] = useState<ReturnRequest[] | null>(null);
+
+  // When a signed-in customer tracks their own order, also pull their returns so we
+  // can surface the return status. Guests simply get nothing (401 → silently ignored).
+  const trackedNumber = order?.orderNumber;
+  useEffect(() => {
+    if (!trackedNumber) return;
+    api<{ returns: ReturnRequest[] }>("/returns")
+      .then((r) => setReturns(r.returns))
+      .catch(() => setReturns([]));
+  }, [trackedNumber]);
 
   async function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
@@ -77,6 +121,10 @@ export function TrackView() {
 
   const timelineIdx = order ? JOURNEY.findIndex((j) => j.key === order.status) : -1;
   const eta = order ? estimateDelivery(order.shippedAt, order.deliveredAt) : null;
+  // Latest non-cancelled return for the tracked order (returns are sorted desc)
+  const orderReturn =
+    order && returns ? returns.find((r) => r.order.orderNumber === order.orderNumber && r.status !== "CANCELLED") ?? null : null;
+  const returnMeta = orderReturn ? RETURN_STATUS_META[orderReturn.status] : null;
 
   return (
     <div className="mx-auto max-w-2xl px-3 py-5 sm:px-6 sm:py-8">
@@ -225,6 +273,42 @@ export function TrackView() {
                         <ExternalLink className="h-3.5 w-3.5" /> Track shipment on courier website
                       </a>
                     )}
+                  </div>
+                )}
+
+                {/* Return status card */}
+                {orderReturn && returnMeta && (
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Undo2 className="h-4 w-4 text-primary" />
+                        <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Return status</p>
+                      </div>
+                      <Badge variant="secondary" className={cn("font-medium", returnMeta.className)}>
+                        {returnMeta.label}
+                      </Badge>
+                    </div>
+                    <div className="space-y-1 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Refund amount</span>
+                        <span className="font-bold">{formatINR(orderReturn.refundAmount)}</span>
+                      </div>
+                      {orderReturn.pickupDate && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Pickup date</span>
+                          <span className="font-medium">{formatDateTime(orderReturn.pickupDate)}</span>
+                        </div>
+                      )}
+                      {orderReturn.refundedAt && (
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Refunded on</span>
+                          <span className="font-medium">{formatDateTime(orderReturn.refundedAt)}</span>
+                        </div>
+                      )}
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {REFUND_MODE_NOTE[orderReturn.refundMode] ?? REFUND_MODE_NOTE.ORIGINAL}
+                    </p>
                   </div>
                 )}
               </>

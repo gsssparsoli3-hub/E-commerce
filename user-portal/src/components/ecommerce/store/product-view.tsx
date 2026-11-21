@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
-  BadgeCheck, Banknote, ChevronDown, ChevronUp, Heart, Link2, MapPin, Package,
-  RefreshCcw, ShieldCheck, ShoppingCart, Star, Truck, Zap,
+  BadgeCheck, Banknote, BellRing, ChevronDown, ChevronUp, Heart, Link2, Loader2, MapPin,
+  Package, RefreshCcw, ShieldCheck, ShoppingCart, Star, TriangleAlert, Truck, Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,17 @@ import { useCartStore } from "@/stores/cart";
 import { useWishlistStore } from "@/stores/wishlist";
 import { useSettingsStore } from "@/stores/settings";
 import { useRouterStore } from "@/stores/router";
+import { useAuthStore } from "@/stores/auth";
+import { useUiStore } from "@/stores/ui";
 import { useRecentlyViewedStore } from "@/stores/recently-viewed";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { formatINR } from "@/lib/format";
 import type { Product, Review } from "@/types";
 
 type FBTItem = { id: string; name: string; slug: string; price: number; mrp: number; image: string };
+
+// Product API responses carry lowStockThreshold; it is not on the shared Product type yet.
+type ProductWithStockMeta = Product & { lowStockThreshold?: number };
 
 export function ProductView({ slug }: { slug: string }) {
   const navigate = useRouterStore((s) => s.navigate);
@@ -50,6 +55,10 @@ export function ProductView({ slug }: { slug: string }) {
   const [quantity, setQuantity] = useState(1);
   const [showEmi, setShowEmi] = useState(false);
   const [showSpecs, setShowSpecs] = useState(true);
+  const [alertSubscribed, setAlertSubscribed] = useState(false);
+  const [alertBusy, setAlertBusy] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const openAuth = useUiStore((s) => s.openAuth);
 
   const loading = !data || data.forSlug !== slug;
   const product = !loading ? data.product : null;
@@ -77,6 +86,19 @@ export function ProductView({ slug }: { slug: string }) {
       .catch(() => { if (!cancelled) setData({ forSlug: slug, product: null, related: [], frequentlyBought: [] }); });
     return () => { cancelled = true; };
   }, [slug]);
+
+  // Restore an existing back-in-stock alert when signed in on an out-of-stock product
+  useEffect(() => {
+    if (!user || !product || product.stock !== 0) {
+      setAlertSubscribed(false);
+      return;
+    }
+    let cancelled = false;
+    api<{ subscribed: boolean }>(`/products/${product.slug}/stock-alert`)
+      .then((res) => { if (!cancelled) setAlertSubscribed(res.subscribed); })
+      .catch(() => { if (!cancelled) setAlertSubscribed(false); });
+    return () => { cancelled = true; };
+  }, [user, product]);
 
   // JSON-LD for SEO
   useEffect(() => {
@@ -119,6 +141,40 @@ export function ProductView({ slug }: { slug: string }) {
 
   const discount = product.mrp > product.price ? Math.round(((product.mrp - product.price) / product.mrp) * 100) : 0;
   const savings = product.mrp - product.price;
+  const lowStockThreshold = (product as ProductWithStockMeta).lowStockThreshold ?? 5;
+  const isLowStock = product.stock > 0 && product.stock <= lowStockThreshold;
+
+  async function subscribeStockAlert() {
+    if (!product) return;
+    if (!user) {
+      openAuth("login");
+      return;
+    }
+    setAlertBusy(true);
+    try {
+      await api(`/products/${product.slug}/stock-alert`, { method: "POST" });
+      setAlertSubscribed(true);
+      toast.success("You're on the list", { description: "We'll notify you as soon as this item is back in stock." });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not set up the alert");
+    } finally {
+      setAlertBusy(false);
+    }
+  }
+
+  async function cancelStockAlert() {
+    if (!product) return;
+    setAlertBusy(true);
+    try {
+      await api(`/products/${product.slug}/stock-alert`, { method: "DELETE" });
+      setAlertSubscribed(false);
+      toast.success("Alert cancelled", { description: "You will not be notified about this product." });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not cancel the alert");
+    } finally {
+      setAlertBusy(false);
+    }
+  }
 
   // EMI calculations (no-cost EMI for 3/6 months, standard for 9/12)
   const emiOptions = [
@@ -219,11 +275,19 @@ export function ProductView({ slug }: { slug: string }) {
           {/* Stock + quantity */}
           <div className="flex flex-wrap items-center gap-3">
             {product.stock > 0 ? (
-              <Badge variant="secondary" className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                <Package className="h-3 w-3" /> {product.stock} in stock
-              </Badge>
+              isLowStock ? (
+                <Badge variant="secondary" className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                  <TriangleAlert className="h-3 w-3" /> Only {product.stock} left in stock — order soon
+                </Badge>
+              ) : (
+                <Badge variant="secondary" className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                  <Package className="h-3 w-3" /> {product.stock} in stock
+                </Badge>
+              )
             ) : (
-              <Badge variant="secondary" className="bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">Out of stock</Badge>
+              <Badge variant="secondary" className="gap-1 bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">
+                <Package className="h-3 w-3" /> Out of stock
+              </Badge>
             )}
             {product.stock > 0 && (
               <div className="flex items-center gap-2">
@@ -235,14 +299,36 @@ export function ProductView({ slug }: { slug: string }) {
 
           {/* Actions */}
           <div className="flex flex-col gap-2.5 sm:flex-row">
-            <Button size="lg" className="flex-1 rounded-full text-base" disabled={product.stock === 0}
-              onClick={async () => { const ok = await addToCart(product.id, quantity); if (ok) toast.success("Added to cart", { description: product.name }); }}>
-              <ShoppingCart className="h-5 w-5" /> Add to Cart
-            </Button>
-            <Button size="lg" variant="secondary" className="flex-1 rounded-full text-base" disabled={product.stock === 0}
-              onClick={async () => { const ok = await addToCart(product.id, quantity); if (ok) navigate("/checkout"); }}>
-              <Zap className="h-5 w-5" /> Buy Now
-            </Button>
+            {product.stock === 0 ? (
+              alertSubscribed ? (
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Button size="lg" variant="outline" disabled
+                    className="flex-1 rounded-full border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-950">
+                    <BellRing className="h-5 w-5" /> We'll alert you when it's back
+                  </Button>
+                  <button type="button" onClick={cancelStockAlert} disabled={alertBusy}
+                    className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50">
+                    Cancel alert
+                  </button>
+                </div>
+              ) : (
+                <Button size="lg" className="flex-1 rounded-full text-base" onClick={subscribeStockAlert} disabled={alertBusy}>
+                  {alertBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <BellRing className="h-5 w-5" />}
+                  Notify Me When Available
+                </Button>
+              )
+            ) : (
+              <>
+                <Button size="lg" className="flex-1 rounded-full text-base"
+                  onClick={async () => { const ok = await addToCart(product.id, quantity); if (ok) toast.success("Added to cart", { description: product.name }); }}>
+                  <ShoppingCart className="h-5 w-5" /> Add to Cart
+                </Button>
+                <Button size="lg" variant="secondary" className="flex-1 rounded-full text-base"
+                  onClick={async () => { const ok = await addToCart(product.id, quantity); if (ok) navigate("/checkout"); }}>
+                  <Zap className="h-5 w-5" /> Buy Now
+                </Button>
+              </>
+            )}
             {wishlistEnabled && (
               <Button size="lg" variant="outline" className="rounded-full px-4" onClick={() => toggleWishlist(product.id)} aria-label="Toggle wishlist">
                 <Heart className={`h-5 w-5 ${wished ? "fill-red-500 text-red-500" : ""}`} />

@@ -28,6 +28,9 @@ model User {
   cartItems     CartItem[]
   wishlistItems WishlistItem[]
   resetTokens   PasswordResetToken[]
+  returns       ReturnRequest[]
+  stockAlerts   BackInStockAlert[]
+  notifications Notification[]
 
   @@index([role])
   @@index([status])
@@ -89,6 +92,7 @@ model Product {
   mrp         Int // list price in paise
   sku         String   @unique
   stock       Int      @default(0)
+  lowStockThreshold Int @default(5) // admin alert when stock <= threshold
   categoryId  String
   category    Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   images      String   @default("[]") // JSON array of URLs
@@ -110,6 +114,7 @@ model Product {
   cartItems     CartItem[]
   orderItems    OrderItem[]
   wishlistItems WishlistItem[]
+  stockAlerts   BackInStockAlert[]
 
   @@index([categoryId, status])
   @@index([featured, status])
@@ -117,6 +122,7 @@ model Product {
   @@index([status, price])     // price sort/filter
   @@index([status, rating])    // rating sort/filter
   @@index([status, soldCount]) // best-seller sort
+  @@index([status, stock]) // low-stock / out-of-stock queries
   @@index([slug])
 }
 
@@ -194,6 +200,7 @@ model Order {
 
   items  OrderItem[]
   events OrderEvent[]
+  returns ReturnRequest[]
 
   @@index([userId])
   @@index([status])
@@ -226,6 +233,93 @@ model OrderItem {
   image     String // snapshot
   price     Int // unit price snapshot in paise
   quantity  Int
+
+  returnItems ReturnItem[]
+}
+
+// ============ RETURNS & REFUNDS (RMA) ============
+
+// One return request per order; items list captures which line items are returned.
+model ReturnRequest {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status       String   @default("REQUESTED") // REQUESTED | APPROVED | REJECTED | PICKUP_SCHEDULED | PICKED_UP | REFUND_INITIATED | REFUNDED | CANCELLED
+  reason       String // DAMAGED | WRONG_ITEM | NOT_AS_DESCRIBED | SIZE_ISSUE | QUALITY_ISSUE | CHANGED_MIND | OTHER
+  comment      String? // customer's optional description
+  refundMode   String   @default("ORIGINAL") // ORIGINAL (source payment) | BANK_TRANSFER | UPI
+  refundAmount Int // paise — sum of returned item lines
+  adminNote    String?
+  pickupDate   DateTime? // scheduled pickup when status = PICKUP_SCHEDULED
+  refundedAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  items  ReturnItem[]
+  events ReturnEvent[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ReturnItem {
+  id         String        @id @default(cuid())
+  returnId   String
+  returnReq  ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItemId String
+  orderItem  OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  quantity   Int // units returned for this line
+  amount     Int // paise refunded for this line (price * quantity)
+
+  @@index([returnId])
+}
+
+// Audit trail for a return — one row per status change
+model ReturnEvent {
+  id        String        @id @default(cuid())
+  returnId  String
+  returnReq ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  status    String
+  note      String?
+  createdBy String? // admin email / "customer"
+  createdAt DateTime      @default(now())
+
+  @@index([returnId])
+}
+
+// ============ BACK-IN-STOCK ALERTS ============
+
+model BackInStockAlert {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  notifiedAt DateTime? // set when the restock notification was sent
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, productId])
+  @@index([productId, notifiedAt]) // pending subscribers for a restocked product
+}
+
+// ============ IN-APP NOTIFICATIONS ============
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // ORDER | RETURN | STOCK | SYSTEM
+  title     String
+  body      String
+  link      String? // in-app hash route, e.g. "/orders" or "/product/<slug>"
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+  @@index([createdAt])
 }
 
 // ============ MARKETING ============

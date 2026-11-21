@@ -13,6 +13,9 @@ import { ImageUploader } from "../shared/image-uploader";
 import { api } from "@/lib/client-api";
 import type { Category, Product } from "@/types";
 
+// Product API responses carry lowStockThreshold; it is not on the shared Product type yet.
+type ProductWithStockMeta = Product & { lowStockThreshold?: number };
+
 export function ProductForm({
   product,
   categories,
@@ -31,6 +34,7 @@ export function ProductForm({
     price: product ? String(product.price / 100) : "",
     mrp: product ? String(product.mrp / 100) : "",
     stock: product ? String(product.stock) : "0",
+    lowStockThreshold: String((product as ProductWithStockMeta | null)?.lowStockThreshold ?? 5),
     sku: product?.sku ?? "",
     categoryId: product?.category.id ?? categories[0]?.id ?? "",
     images: product?.images ?? [] as string[],
@@ -63,6 +67,10 @@ export function ProductForm({
         price: Math.round(Number(form.price) * 100),
         mrp: Math.round(Number(form.mrp || form.price) * 100),
         stock: Number(form.stock) || 0,
+        lowStockThreshold:
+          form.lowStockThreshold.trim() === ""
+            ? 5
+            : Math.max(0, Math.round(Number(form.lowStockThreshold)) || 0),
         sku: form.sku || undefined,
         categoryId: form.categoryId,
         images: form.images,
@@ -117,6 +125,22 @@ export function ProductForm({
       <div className="space-y-1.5">
         <Label htmlFor="p-sku">SKU (optional)</Label>
         <Input id="p-sku" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="Auto-generated if empty" />
+      </div>
+
+      <div className="space-y-1.5 sm:col-span-2">
+        <Label htmlFor="p-low-stock">Low-stock alert threshold</Label>
+        <Input
+          id="p-low-stock"
+          type="number"
+          min="0"
+          step="1"
+          inputMode="numeric"
+          value={form.lowStockThreshold}
+          onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">
+          Show low-stock warnings when quantity drops to or below this number.
+        </p>
       </div>
 
       <div className="space-y-1.5">

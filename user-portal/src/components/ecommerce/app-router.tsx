@@ -6,6 +6,7 @@ import { ProductView } from "./store/product-view";
 import { CartView } from "./store/cart-view";
 import { CheckoutView } from "./store/checkout-view";
 import { OrdersView } from "./store/orders-view";
+import { NotificationsView } from "./store/notifications-view";
 import { WishlistView } from "./store/wishlist-view";
 import { ProfileView } from "./store/profile-view";
 import { TrackView } from "./store/track-view";
@@ -27,6 +28,7 @@ export function AppRouter() {
     cart: "Shopping Cart",
     checkout: "Checkout",
     orders: "My Orders",
+    notifications: "Notifications",
     wishlist: "My Wishlist",
     profile: "My Account",
     track: "Track Order",
@@ -48,6 +50,8 @@ export function AppRouter() {
       return <CheckoutView />;
     case "orders":
       return <OrdersView />;
+    case "notifications":
+      return <NotificationsView />;
     case "wishlist":
       return <WishlistView />;
     case "profile":

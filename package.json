@@ -10,5 +10,11 @@
     "lint": "cd user-portal && bun run lint && cd ../admin-portal && bun run lint",
     "db:push": "cd user-portal && bun run db:push",
     "db:seed": "cd user-portal && bun prisma/seed.ts"
-  }
+  },
+  "devDependencies": {
+    "embedded-postgres": "^18.7.0-beta.19"
+  },
+  "trustedDependencies": [
+    "@embedded-postgres/linux-x64"
+  ]
 }

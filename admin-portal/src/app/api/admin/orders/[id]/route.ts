@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { serializeOrder } from "@/lib/serializers";
 import { ORDER_STATUSES, PAYMENT_STATUSES, formatINR } from "@/lib/format";
 import { sendEmail, emailButton } from "@/lib/email";
+import { notifyUser } from "@/lib/notifications";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -153,9 +154,53 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       },
     });
 
+    // ---- In-app notifications for customer-facing order milestones (fire-and-forget) ----
+    const newStatus = typeof data.status === "string" && data.status !== order.status ? data.status : null;
+    if (newStatus && updated?.user.id) {
+      const uid = updated.user.id;
+      const num = order.orderNumber;
+      if (newStatus === "CONFIRMED") {
+        notifyUser({
+          userId: uid,
+          type: "ORDER",
+          title: `Order ${num} confirmed`,
+          body: "We've started preparing your order. You'll be notified as soon as it ships.",
+          link: "/orders",
+        });
+      } else if (newStatus === "SHIPPED") {
+        notifyUser({
+          userId: uid,
+          type: "ORDER",
+          title: `Order ${num} has shipped`,
+          body: updated.trackingNumber
+            ? `On its way${updated.courierName ? ` via ${updated.courierName}` : ""}. Tracking number: ${updated.trackingNumber}.`
+            : "Your order is on its way and should arrive in 3-5 business days.",
+          link: "/orders",
+        });
+      } else if (newStatus === "DELIVERED") {
+        notifyUser({
+          userId: uid,
+          type: "ORDER",
+          title: `Order ${num} delivered`,
+          body: "Your order has been delivered. If you have a moment, leave a review to help other shoppers.",
+          link: "/orders",
+        });
+      } else if (newStatus === "CANCELLED") {
+        notifyUser({
+          userId: uid,
+          type: "ORDER",
+          title: `Order ${num} cancelled`,
+          body:
+            updated.paymentStatus === "REFUNDED"
+              ? `Your order was cancelled and a refund of ${formatINR(order.total)} has been initiated (5-7 business days).`
+              : "Your order has been cancelled. Contact support if this wasn't expected.",
+          link: "/orders",
+        });
+      }
+    }
+
     // ---- Order lifecycle emails (fire-and-forget — a failure here must never break the PATCH) ----
     // Only on a real transition, and only for the three customer-facing milestones.
-    const newStatus = typeof data.status === "string" && data.status !== order.status ? data.status : null;
     if (
       updated?.user.email &&
       newStatus && (newStatus === "SHIPPED" || newStatus === "DELIVERED" || newStatus === "CANCELLED")

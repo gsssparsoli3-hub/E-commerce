@@ -19,11 +19,48 @@ import {
 import { StatusBadge } from "../shared/status-badge";
 import { Pagination } from "../shared/pagination";
 import { ProductForm } from "./product-form";
+// Shared inline restock control (defined alongside the dashboard low-stock panel).
+import { RestockPopover } from "./dashboard-view";
+import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/client-api";
 import { formatINR } from "@/lib/format";
 import type { Category, Product } from "@/types";
 
 type ListResponse = { products: Product[]; pagination: { page: number; pages: number; total: number } };
+
+// Product API responses carry lowStockThreshold; it is not on the shared Product type yet.
+type ProductWithStockMeta = Product & { lowStockThreshold?: number };
+
+function StockCell({ product, onRestocked }: { product: ProductWithStockMeta; onRestocked: () => void }) {
+  const threshold = product.lowStockThreshold ?? 5;
+  if (product.stock === 0) {
+    return (
+      <RestockPopover product={product} onDone={onRestocked}>
+        <Badge
+          variant="secondary"
+          className="bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+          title="Out of stock — click to restock"
+        >
+          0
+        </Badge>
+      </RestockPopover>
+    );
+  }
+  if (product.stock <= threshold) {
+    return (
+      <RestockPopover product={product} onDone={onRestocked}>
+        <Badge
+          variant="secondary"
+          className="bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+          title="Low stock — click to restock"
+        >
+          {product.stock}
+        </Badge>
+      </RestockPopover>
+    );
+  }
+  return <span>{product.stock}</span>;
+}
 
 export function AdminProductsView() {
   const [data, setData] = useState<ListResponse | null>(null);
@@ -150,7 +187,7 @@ export function AdminProductsView() {
                       <td className="p-3 text-muted-foreground">{p.category.name}</td>
                       <td className="p-3 font-semibold">{formatINR(p.price)}</td>
                       <td className="p-3">
-                        <span className={p.stock <= 5 ? "font-bold text-red-600" : ""}>{p.stock}</span>
+                        <StockCell product={p} onRestocked={load} />
                       </td>
                       <td className="p-3"><StatusBadge status={p.status} /></td>
                       <td className="p-3 text-center">

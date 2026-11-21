@@ -5,6 +5,25 @@ import { json, badRequest, forbidden, serverError, slugify } from "@/lib/api-hel
 import { requireAdmin } from "@/lib/auth";
 import { serializeProduct, productInclude } from "@/lib/serializers";
 
+type LowStockRow = {
+  id: string;
+  name: string;
+  slug: string;
+  sku: string;
+  stock: number;
+  lowStockThreshold: number;
+  images: string;
+};
+
+function firstImage(imagesJson: string): string {
+  try {
+    const parsed = JSON.parse(imagesJson || "[]") as unknown;
+    return Array.isArray(parsed) && typeof parsed[0] === "string" ? parsed[0] : "";
+  } catch {
+    return "";
+  }
+}
+
 // GET /api/admin/products — all products (incl. drafts) with admin filters
 export async function GET(req: NextRequest) {
   try {
@@ -17,6 +36,41 @@ export async function GET(req: NextRequest) {
     const status = sp.get("status") ?? "";
     const page = Math.max(1, Number(sp.get("page")) || 1);
     const limit = Math.min(100, Number(sp.get("limit")) || 20);
+
+    // Dashboard mode: ACTIVE products whose stock has dropped to or below their
+    // own lowStockThreshold, ordered by stock (asc). "stock <= lowStockThreshold"
+    // compares two columns, which a Prisma where clause cannot express, so use a
+    // bounded raw query (single LIMIT + COUNT, no full scans).
+    if (sp.get("lowStock") === "1") {
+      const lowStockLimit = Math.min(25, Math.max(1, Number(sp.get("limit")) || 10));
+      const [rows, countRows] = await Promise.all([
+        db.$queryRaw<LowStockRow[]>`
+          SELECT id, name, slug, sku, stock, "lowStockThreshold", images
+          FROM "Product"
+          WHERE status = 'ACTIVE' AND stock <= "lowStockThreshold"
+          ORDER BY stock ASC, name ASC
+          LIMIT ${lowStockLimit}
+        `,
+        db.$queryRaw<{ count: number }[]>`
+          SELECT COUNT(*)::int AS count
+          FROM "Product"
+          WHERE status = 'ACTIVE' AND stock <= "lowStockThreshold"
+        `,
+      ]);
+      const total = countRows[0]?.count ?? 0;
+      return json({
+        products: rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          sku: r.sku,
+          stock: r.stock,
+          lowStockThreshold: r.lowStockThreshold,
+          image: firstImage(r.images),
+        })),
+        pagination: { page: 1, limit: lowStockLimit, total, pages: 1 },
+      });
+    }
 
     const where: Prisma.ProductWhereInput = {};
     if (search) where.OR = [
@@ -67,6 +121,8 @@ export async function POST(req: NextRequest) {
     if (exists) slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
 
     const sku = String(body.sku ?? "").trim() || `SP-${Date.now().toString(36).toUpperCase()}`;
+    // Low-stock alert threshold: int >= 0, defaults to 5 when absent/invalid.
+    const threshold = Math.round(Number(body.lowStockThreshold));
 
     const product = await db.product.create({
       data: {
@@ -77,6 +133,10 @@ export async function POST(req: NextRequest) {
         price: Math.round(price),
         mrp: Math.round(Number(body.mrp) || price),
         stock: Math.max(0, Number(body.stock) || 0),
+        lowStockThreshold:
+          body.lowStockThreshold !== undefined && Number.isFinite(threshold)
+            ? Math.max(0, threshold)
+            : 5,
         categoryId: String(body.categoryId),
         images: JSON.stringify(images),
         tags: JSON.stringify(Array.isArray(body.tags) ? body.tags : []),

@@ -3,15 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ChevronDown, Heart, LayoutDashboard, LogOut, MapPin, Menu, Package,
-  Search, ShoppingCart, User, X,
+  Bell, BellRing, ChevronDown, Heart, LayoutDashboard, LogOut, MapPin, Megaphone, Menu,
+  Package, RotateCcw, Search, ShoppingCart, User, X,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ThemeToggle } from "../shared/theme-toggle";
 import { SearchBar } from "../shared/search-bar";
@@ -21,6 +25,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useWishlistStore } from "@/stores/wishlist";
 import { useUiStore } from "@/stores/ui";
 import { useRoute, useRouterStore } from "@/stores/router";
+import { timeAgo, useNotificationsStore, type Notification } from "@/stores/notifications";
 import type { Category } from "@/types";
 import { api } from "@/lib/client-api";
 
@@ -113,6 +118,9 @@ export function Header() {
                 )}
               </Button>
             )}
+
+            {/* Notifications (signed in only) */}
+            {user && <NotificationsMenu />}
 
             {/* Account */}
             {user ? (
@@ -234,6 +242,7 @@ function MobileMenu({ categories, onNavigate }: { categories: Category[]; onNavi
     { label: "Shop All", to: "/shop" },
     { label: "Track Order", to: "/track" },
     { label: "My Orders", to: "/orders" },
+    { label: "Notifications", to: "/notifications" },
     { label: "Wishlist", to: "/wishlist" },
     { label: "Profile", to: "/profile" },
   ];
@@ -267,5 +276,131 @@ function MobileMenu({ categories, onNavigate }: { categories: Category[]; onNavi
         ))}
       </nav>
     </div>
+  );
+}
+
+const TYPE_META: Record<string, { icon: LucideIcon; circle: string }> = {
+  ORDER: { icon: Package, circle: "bg-primary/10 text-primary" },
+  RETURN: { icon: RotateCcw, circle: "bg-slate-500/10 text-slate-600 dark:text-slate-400" },
+  STOCK: { icon: BellRing, circle: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
+  SYSTEM: { icon: Megaphone, circle: "bg-muted text-muted-foreground" },
+};
+
+/** Bell + unread badge + latest notifications dropdown (desktop and mobile header). */
+function NotificationsMenu() {
+  const navigate = useRouterStore((s) => s.navigate);
+  const items = useNotificationsStore((s) => s.items);
+  const unread = useNotificationsStore((s) => s.unread);
+  const loaded = useNotificationsStore((s) => s.loaded);
+  const refresh = useNotificationsStore((s) => s.refresh);
+  const markRead = useNotificationsStore((s) => s.markRead);
+  const markAllRead = useNotificationsStore((s) => s.markAllRead);
+  const [open, setOpen] = useState(false);
+
+  function openItem(n: Notification) {
+    if (!n.read) void markRead(n.id);
+    if (n.link) navigate(n.link);
+    setOpen(false);
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) void refresh(); // catch anything newer than the last poll
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" className="relative h-9 w-9" aria-label="Notifications">
+          <Bell className="h-4.5 w-4.5" />
+          {unread > 0 && (
+            <Badge className="absolute -right-0.5 -top-0.5 h-4 min-w-4 rounded-full px-1 text-[9px]">
+              {unread > 9 ? "9+" : unread}
+            </Badge>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-0 sm:w-96">
+        {/* Header */}
+        <div className="flex items-center gap-2 border-b px-4 py-3">
+          <p className="text-sm font-semibold">Notifications</p>
+          {unread > 0 && (
+            <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+              {unread} unread
+            </span>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto h-7 px-2 text-xs"
+            disabled={unread === 0}
+            onClick={() => void markAllRead()}
+          >
+            Mark all read
+          </Button>
+        </div>
+
+        {/* Latest items */}
+        <ScrollArea className="max-h-80 [&>[data-slot=scroll-area-viewport]]:max-h-80">
+          {!loaded ? (
+            <div className="space-y-1 p-2">
+              {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16" />)}
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-muted">
+                <Bell className="h-5 w-5 text-muted-foreground" />
+              </span>
+              <p className="text-sm font-semibold">You're all caught up</p>
+              <p className="text-xs text-muted-foreground">No new notifications right now.</p>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {items.slice(0, 8).map((n) => {
+                const meta = TYPE_META[n.type] ?? { icon: Bell, circle: "bg-muted text-muted-foreground" };
+                return (
+                  <button
+                    key={n.id}
+                    onClick={() => openItem(n)}
+                    className={`flex w-full items-start gap-3 border-l-2 px-4 py-3 text-left transition-colors hover:bg-muted/50 ${
+                      n.read ? "border-transparent" : "border-primary"
+                    }`}
+                  >
+                    <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${meta.circle}`}>
+                      <meta.icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className={`truncate text-sm ${n.read ? "font-medium" : "font-semibold"}`}>
+                          {n.title}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">{timeAgo(n.createdAt)}</span>
+                      </span>
+                      <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{n.body}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </ScrollArea>
+
+        {/* Footer */}
+        <div className="border-t p-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full"
+            onClick={() => {
+              setOpen(false);
+              navigate("/notifications");
+            }}
+          >
+            View all notifications
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

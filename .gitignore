@@ -63,3 +63,7 @@ mobile-capacitor/ios/App/build/
 skills/
 mini-services/
 Caddyfile
+
+# local embedded postgres (sandbox dev)
+.local-pg/
+.local-pg.log

@@ -2,9 +2,45 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, badRequest, notFound, forbidden, serverError, slugify } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { notifyMany } from "@/lib/notifications";
 import { serializeProduct, productInclude } from "@/lib/serializers";
 
 type Params = { params: Promise<{ id: string }> };
+
+/** Validated low-stock threshold (int, >= 0) or null when the field is absent. */
+function parseLowStockThreshold(value: unknown): number | null | "invalid" {
+  if (value === undefined) return null;
+  const threshold = Math.round(Number(value));
+  if (!Number.isFinite(threshold) || threshold < 0) return "invalid";
+  return threshold;
+}
+
+/**
+ * Back-in-stock fan-out: notify every customer holding a pending alert for
+ * this product (notifiedAt = null) and mark those alerts as sent. Fire-and-
+ * forget safe — a notification failure must never break the product update.
+ */
+async function notifyBackInStock(product: { id: string; name: string; slug: string }) {
+  try {
+    const alerts = await db.backInStockAlert.findMany({
+      where: { productId: product.id, notifiedAt: null },
+      select: { userId: true },
+    });
+    if (alerts.length === 0) return;
+    await notifyMany(alerts.map((a) => a.userId), {
+      type: "STOCK",
+      title: `${product.name} is back in stock`,
+      body: `Good news — ${product.name} is available again. Order now before it sells out.`,
+      link: `/product/${product.slug}`,
+    });
+    await db.backInStockAlert.updateMany({
+      where: { productId: product.id, notifiedAt: null },
+      data: { notifiedAt: new Date() },
+    });
+  } catch (error) {
+    console.error("[back-in-stock] fanout failed:", error);
+  }
+}
 
 // PUT /api/admin/products/[id] — update product
 export async function PUT(req: NextRequest, { params }: Params) {
@@ -33,6 +69,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
     if (body.mrp !== undefined) data.mrp = Math.round(Number(body.mrp) || Number(body.price));
     if (body.stock !== undefined) data.stock = Math.max(0, Number(body.stock) || 0);
+    const lowStockThreshold = parseLowStockThreshold(body.lowStockThreshold);
+    if (lowStockThreshold === "invalid") return badRequest("Low-stock threshold must be a whole number of 0 or more");
+    if (lowStockThreshold !== null) data.lowStockThreshold = lowStockThreshold;
     if (body.categoryId !== undefined) data.categoryId = String(body.categoryId);
     if (body.images !== undefined) {
       const images = Array.isArray(body.images) ? body.images.filter((i: unknown) => typeof i === "string" && i) : [];
@@ -47,7 +86,12 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (body.featured !== undefined) data.featured = body.featured === true;
     if (body.status !== undefined && ["ACTIVE", "DRAFT", "ARCHIVED"].includes(body.status)) data.status = body.status;
 
+    const wasOutOfStock = existing.stock <= 0;
     const product = await db.product.update({ where: { id }, data, include: productInclude });
+    // Restock transition (0 -> >0): fan out back-in-stock notifications.
+    if (wasOutOfStock && body.stock !== undefined && product.stock > 0) {
+      await notifyBackInStock(product);
+    }
     return json({ product: serializeProduct(product) });
   } catch (error) {
     return serverError(error);
@@ -61,13 +105,27 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (!admin) return forbidden();
     const { id } = await params;
 
+    const existing = await db.product.findUnique({
+      where: { id },
+      select: { stock: true },
+    });
+    if (!existing) return notFound("Product not found");
+
     const body = await req.json();
     const data: Record<string, unknown> = {};
     if (body.featured !== undefined) data.featured = body.featured === true;
     if (body.status !== undefined && ["ACTIVE", "DRAFT", "ARCHIVED"].includes(body.status)) data.status = body.status;
     if (body.stock !== undefined) data.stock = Math.max(0, Number(body.stock) || 0);
+    const lowStockThreshold = parseLowStockThreshold(body.lowStockThreshold);
+    if (lowStockThreshold === "invalid") return badRequest("Low-stock threshold must be a whole number of 0 or more");
+    if (lowStockThreshold !== null) data.lowStockThreshold = lowStockThreshold;
 
+    const wasOutOfStock = existing.stock <= 0;
     const product = await db.product.update({ where: { id }, data, include: productInclude });
+    // Restock transition (0 -> >0): fan out back-in-stock notifications.
+    if (wasOutOfStock && body.stock !== undefined && product.stock > 0) {
+      await notifyBackInStock(product);
+    }
     return json({ product: serializeProduct(product) });
   } catch (error) {
     return serverError(error);

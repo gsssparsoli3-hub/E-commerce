@@ -14,6 +14,9 @@ import { useWishlistStore } from "@/stores/wishlist";
 import { useSettingsStore } from "@/stores/settings";
 import type { Product } from "@/types";
 
+// Product API responses carry lowStockThreshold; it is not on the shared Product type yet.
+type ProductWithStockMeta = Product & { lowStockThreshold?: number };
+
 export function ProductCard({ product }: { product: Product }) {
   const add = useCartStore((s) => s.add);
   const toggleWishlist = useWishlistStore((s) => s.toggle);
@@ -22,6 +25,8 @@ export function ProductCard({ product }: { product: Product }) {
   const discount = product.mrp > product.price
     ? Math.round(((product.mrp - product.price) / product.mrp) * 100)
     : 0;
+  const lowStockThreshold = (product as ProductWithStockMeta).lowStockThreshold ?? 5;
+  const lowStock = product.stock > 0 && product.stock <= lowStockThreshold;
 
   return (
     <Card className="group relative overflow-hidden border-border/60 transition-all duration-300 hover:shadow-lg hover:-translate-y-0.5">
@@ -45,8 +50,13 @@ export function ProductCard({ product }: { product: Product }) {
               </Badge>
             )}
             {product.stock === 0 && (
-              <Badge variant="secondary" className="text-[10px] font-semibold">
+              <Badge className="bg-neutral-900/90 text-neutral-50 hover:bg-neutral-900/90 text-[10px] font-bold">
                 Out of stock
+              </Badge>
+            )}
+            {lowStock && (
+              <Badge className="bg-amber-500 text-white hover:bg-amber-500 text-[10px] font-bold">
+                Only {product.stock} left
               </Badge>
             )}
           </div>

@@ -2,15 +2,21 @@
 
 import { useEffect, useState } from "react";
 import {
-  AlertTriangle, ArrowDownRight, ArrowUpRight, IndianRupee, Package,
-  ShoppingCart, TrendingUp, Users,
+  IndianRupee, Loader2, Package, PackageOpen, ShoppingCart, TrendingUp, Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "../shared/status-badge";
 import { api } from "@/lib/client-api";
 import { formatINR, formatDateTime } from "@/lib/format";
+import { useRouterStore } from "@/stores/router";
 import type { AdminStats } from "@/types";
 
 type RecentOrder = {
@@ -18,20 +24,130 @@ type RecentOrder = {
   paymentMethod: string; status: string; createdAt: string; itemCount: number; customer: string;
 };
 
+type LowStockProduct = {
+  id: string; name: string; slug: string; sku: string;
+  stock: number; lowStockThreshold: number; image: string;
+};
+
+type LowStockResponse = { products: LowStockProduct[]; pagination: { total: number } };
+
+/**
+ * Inline restock control shared by the dashboard low-stock panel and the
+ * products table stock badges. Saves an ABSOLUTE stock quantity via
+ * PATCH /api/admin/products/<id> (same semantics as the product form).
+ */
+export function RestockPopover({
+  product,
+  onDone,
+  children,
+}: {
+  product: { id: string; name: string; stock: number };
+  onDone: () => void;
+  children?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [qty, setQty] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setQty("");
+    setBusy(false);
+  }
+
+  async function save() {
+    const value = Math.round(Number(qty));
+    if (qty.trim() === "" || !Number.isFinite(value) || value < 0) {
+      toast.error("Enter a valid stock quantity");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api(`/admin/products/${product.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ stock: value }),
+      });
+      toast.success(`Stock set to ${value}`, { description: product.name });
+      close();
+      onDone();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update stock");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <PopoverTrigger asChild>
+        {children ? (
+          <button type="button" className="inline-flex cursor-pointer" aria-label={`Restock ${product.name}`}>
+            {children}
+          </button>
+        ) : (
+          <Button variant="outline" size="sm">Restock</Button>
+        )}
+      </PopoverTrigger>
+      <PopoverContent className="w-64" align="end">
+        <div className="space-y-3">
+          <div className="space-y-0.5">
+            <p className="line-clamp-1 text-sm font-semibold">{product.name}</p>
+            <p className="text-xs text-muted-foreground">Currently {product.stock} in stock.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`restock-${product.id}`} className="text-xs">New stock quantity</Label>
+            <Input
+              id={`restock-${product.id}`}
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+              placeholder="e.g. 25"
+            />
+            <p className="text-[11px] text-muted-foreground">Sets stock to this exact amount, not a delta.</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={close} disabled={busy}>Cancel</Button>
+            <Button size="sm" onClick={save} disabled={busy}>
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Update stock
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function DashboardView() {
   const [data, setData] = useState<{ stats: AdminStats; recentOrders: RecentOrder[] } | null>(null);
+  const [lowStock, setLowStock] = useState<LowStockResponse | null>(null);
+  const [lowStockError, setLowStockError] = useState(false);
+  const navigate = useRouterStore((s) => s.navigate);
+
+  function loadLowStock() {
+    setLowStockError(false);
+    api<LowStockResponse>("/admin/products?lowStock=1&limit=10")
+      .then(setLowStock)
+      .catch(() => {
+        setLowStock(null);
+        setLowStockError(true);
+      });
+  }
 
   useEffect(() => {
     api<{ stats: AdminStats; recentOrders: RecentOrder[] }>("/admin/stats")
       .then(setData)
       .catch(() => null);
+    loadLowStock();
   }, []);
 
   if (!data) {
     return (
       <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
         </div>
         <Skeleton className="h-80 rounded-xl" />
       </div>
@@ -43,13 +159,13 @@ export function DashboardView() {
     { title: "Total Revenue", value: formatINR(stats.revenue), icon: IndianRupee, hint: "from paid orders", trend: "up" },
     { title: "Orders", value: String(stats.orderCount), icon: ShoppingCart, hint: `${stats.pendingOrders} awaiting action`, trend: "up" },
     { title: "Customers", value: String(stats.customerCount), icon: Users, hint: "registered shoppers", trend: "flat" },
-    { title: "Products", value: String(stats.productCount), icon: Package, hint: `${stats.lowStockCount} low on stock`, trend: "flat" },
+    { title: "Products", value: String(stats.productCount), icon: Package, hint: "in catalog", trend: "flat" },
   ];
 
   return (
     <div className="space-y-6">
       {/* Stat cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((c) => (
           <Card key={c.title}>
             <CardContent className="flex items-start justify-between p-5">
@@ -64,6 +180,33 @@ export function DashboardView() {
             </CardContent>
           </Card>
         ))}
+        {/* Low stock summary — jumps to the products list for the full picture */}
+        <Card
+          role="button"
+          tabIndex={0}
+          aria-label={`Low stock items — ${lowStock ? lowStock.pagination.total : "loading"}. Open products.`}
+          onClick={() => navigate("/admin/products")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              navigate("/admin/products");
+            }
+          }}
+          className="cursor-pointer transition-colors hover:border-amber-400/60 hover:bg-amber-50/40 focus-visible:border-ring dark:hover:border-amber-700 dark:hover:bg-amber-950/20"
+        >
+          <CardContent className="flex items-start justify-between p-5">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Low stock items</p>
+              <p className="mt-1 text-2xl font-extrabold tracking-tight text-amber-600 dark:text-amber-400">
+                {lowStock ? String(lowStock.pagination.total) : "…"}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">at or below threshold</p>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15">
+              <PackageOpen className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Chart + status */}
@@ -131,23 +274,55 @@ export function DashboardView() {
             </CardContent>
           </Card>
 
+          {/* Low stock panel — ACTIVE products at or below their own threshold */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <AlertTriangle className="h-4 w-4 text-amber-500" /> Low stock
+                <PackageOpen className="h-4 w-4 text-amber-500" /> Low stock
+                {lowStock && lowStock.pagination.total > lowStock.products.length && (
+                  <span className="ml-auto shrink-0 text-xs font-medium text-muted-foreground">
+                    {lowStock.pagination.total} total
+                  </span>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {stats.lowStock.length === 0 ? (
+              {lowStockError ? (
+                <p className="text-sm text-muted-foreground">Could not load low stock items. Refresh to retry.</p>
+              ) : !lowStock ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14" />)}
+                </div>
+              ) : lowStock.products.length === 0 ? (
                 <p className="text-sm text-muted-foreground">All products are well stocked.</p>
               ) : (
-                <div className="max-h-44 space-y-2 overflow-y-auto">
-                  {stats.lowStock.map((p) => (
-                    <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="line-clamp-1">{p.name}</span>
-                      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                        {p.stock} left
-                      </span>
+                <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                  {lowStock.products.map((p) => (
+                    <div key={p.id} className="flex items-center gap-2.5 rounded-lg border p-2">
+                      <img
+                        src={p.image || "/brand/logo.png"}
+                        alt=""
+                        loading="lazy"
+                        className="h-9 w-9 shrink-0 rounded-md border object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-1 text-sm font-medium">{p.name}</p>
+                        <p className="truncate font-mono text-[11px] text-muted-foreground">
+                          {p.sku} · alert at ≤ {p.lowStockThreshold}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        {p.stock === 0 ? (
+                          <Badge variant="secondary" className="bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">
+                            Out of stock
+                          </Badge>
+                        ) : (
+                          <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                            {p.stock} left
+                          </Badge>
+                        )}
+                        <RestockPopover product={p} onDone={loadLowStock} />
+                      </div>
                     </div>
                   ))}
                 </div>

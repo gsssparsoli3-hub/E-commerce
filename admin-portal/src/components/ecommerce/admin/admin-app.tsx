@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   BarChart3, Image, LayoutDashboard, LogOut, Menu, Package, Settings,
-  ShoppingCart, Star, Store, Tag, Users,
+  ShoppingCart, Star, Store, Tag, Undo2, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -11,6 +11,7 @@ import { DashboardView } from "./dashboard-view";
 import { AdminProductsView } from "./products-view";
 import { AdminCategoriesView } from "./categories-view";
 import { AdminOrdersView } from "./orders-view";
+import { AdminReturnsView } from "./returns-view";
 import { AdminUsersView } from "./users-view";
 import { AdminCouponsView } from "./coupons-view";
 import { AdminBannersView } from "./banners-view";
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { label: "Dashboard", to: "/admin", icon: LayoutDashboard },
   { label: "Orders", to: "/admin/orders", icon: ShoppingCart },
+  { label: "Returns", to: "/admin/returns", icon: Undo2 },
   { label: "Products", to: "/admin/products", icon: Package },
   { label: "Categories", to: "/admin/categories", icon: Tag },
   { label: "Banners", to: "/admin/banners", icon: Image },
@@ -142,6 +144,8 @@ function AdminRouter() {
       return <DashboardView />;
     case "orders":
       return <AdminOrdersView />;
+    case "returns":
+      return <AdminReturnsView />;
     case "products":
       return <AdminProductsView />;
     case "categories":

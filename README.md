@@ -152,6 +152,30 @@ preview **both portals on one origin**: open `http://localhost:3000` for the sto
 `http://localhost:3000/admin` for the admin console (run `dev:admin` too).
 On Vercel this proxy is disabled — each portal serves its own domain.
 
+### Local development without Supabase credentials
+
+If you don't have the Supabase `.env` values handy, you can run an identical local
+PostgreSQL (same provider — zero schema drift) with one command:
+
+```bash
+bun .zscripts/local-db.ts        # embedded PostgreSQL on 127.0.0.1:5433 (keep running)
+```
+
+Then point each portal's `.env` at it and seed:
+
+```bash
+DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/shoperic"
+DIRECT_URL="postgresql://postgres:postgres@127.0.0.1:5433/shoperic"
+AUTH_SECRET="<openssl rand -hex 32>"     # must be identical in both portals
+```
+
+```bash
+bun run db:push && bun run db:seed
+```
+
+Data persists in `.local-pg/` (git-ignored). Production still uses the Supabase
+credentials from the Vercel dashboard — nothing about this local mode is deployed.
+
 ## Mobile apps
 
 - **Capacitor** (`mobile-capacitor/`) — native Android/iOS shell that loads the deployed
