@@ -95,8 +95,16 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       });
 
       if (action === "refund" && body.restock !== false) {
-        // Put the returned units back into stock (per line item quantity returned)
+        // Put the returned units back into stock — variant stock first (restock
+        // routing), then the product aggregate (preserves the sum invariant)
         for (const item of ret.items) {
+          const variantId = item.variantId || item.orderItem.variantId;
+          if (variantId) {
+            await tx.productVariant.updateMany({
+              where: { id: variantId },
+              data: { stock: { increment: item.quantity } },
+            });
+          }
           await tx.product.updateMany({
             where: { id: item.orderItem.productId },
             data: { stock: { increment: item.quantity } },

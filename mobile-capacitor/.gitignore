@@ -2,3 +2,9 @@ node_modules/
 android/
 ios/
 .env
+
+# generated app assets (sources live outside the repo — see assets/README.md)
+assets/*.png
+assets/*.jpg
+assets/*.jpeg
+assets/*.zip

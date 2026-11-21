@@ -4,8 +4,23 @@ import { json, badRequest, notFound, forbidden, serverError, slugify } from "@/l
 import { requireAdmin } from "@/lib/auth";
 import { notifyMany } from "@/lib/notifications";
 import { serializeProduct, productInclude } from "@/lib/serializers";
+import { normalizeVariants, syncVariants, type VariantInput } from "../variants";
 
 type Params = { params: Promise<{ id: string }> };
+
+// GET /api/admin/products/[id] — single product incl. variants (admin detail)
+export async function GET(req: NextRequest, { params }: Params) {
+  try {
+    const admin = await requireAdmin(req);
+    if (!admin) return forbidden();
+    const { id } = await params;
+    const product = await db.product.findUnique({ where: { id }, include: productInclude });
+    if (!product) return notFound("Product not found");
+    return json({ product: serializeProduct(product) });
+  } catch (error) {
+    return serverError(error);
+  }
+}
 
 /** Validated low-stock threshold (int, >= 0) or null when the field is absent. */
 function parseLowStockThreshold(value: unknown): number | null | "invalid" {
@@ -55,6 +70,15 @@ export async function PUT(req: NextRequest, { params }: Params) {
     const body = await req.json();
     const data: Record<string, unknown> = {};
 
+    // Variants payload — when present it REPLACES the full variant set and the
+    // product stock is recomputed as the sum of ACTIVE variant stocks.
+    let variants: VariantInput[] | null = null;
+    if (body.variants !== undefined) {
+      const normalized = normalizeVariants(body.variants);
+      if ("error" in normalized) return badRequest(normalized.error);
+      variants = normalized.variants;
+    }
+
     if (body.name !== undefined) {
       const name = String(body.name).trim();
       if (name.length < 3) return badRequest("Product name is required");
@@ -87,9 +111,31 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (body.status !== undefined && ["ACTIVE", "DRAFT", "ARCHIVED"].includes(body.status)) data.status = body.status;
 
     const wasOutOfStock = existing.stock <= 0;
-    const product = await db.product.update({ where: { id }, data, include: productInclude });
+    const product = await db.$transaction(async (tx) => {
+      // Invariant guard: products with ACTIVE variants derive stock from the
+      // variants — a direct stock value is replaced by the aggregate.
+      if (variants === null && data.stock !== undefined) {
+        const activeCount = await tx.productVariant.count({ where: { productId: id, active: true } });
+        if (activeCount > 0) {
+          const agg = await tx.productVariant.aggregate({
+            where: { productId: id, active: true },
+            _sum: { stock: true },
+          });
+          data.stock = agg._sum.stock ?? 0;
+        }
+      }
+      let saved = await tx.product.update({ where: { id }, data, include: productInclude });
+      if (variants !== null) {
+        const aggregate = await syncVariants(tx, id, variants);
+        const activeCount = variants.filter((v) => v.active).length;
+        if (activeCount > 0) {
+          saved = await tx.product.update({ where: { id }, data: { stock: aggregate }, include: productInclude });
+        }
+      }
+      return saved;
+    });
     // Restock transition (0 -> >0): fan out back-in-stock notifications.
-    if (wasOutOfStock && body.stock !== undefined && product.stock > 0) {
+    if (wasOutOfStock && (body.stock !== undefined || variants !== null) && product.stock > 0) {
       await notifyBackInStock(product);
     }
     return json({ product: serializeProduct(product) });
@@ -98,7 +144,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
   }
 }
 
-// PATCH /api/admin/products/[id] — quick toggles (featured/status/stock)
+// PATCH /api/admin/products/[id] — quick toggles (featured/status/stock) + per-variant stock
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     const admin = await requireAdmin(req);
@@ -115,15 +161,53 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const data: Record<string, unknown> = {};
     if (body.featured !== undefined) data.featured = body.featured === true;
     if (body.status !== undefined && ["ACTIVE", "DRAFT", "ARCHIVED"].includes(body.status)) data.status = body.status;
-    if (body.stock !== undefined) data.stock = Math.max(0, Number(body.stock) || 0);
+
+    // Per-variant stock updates (quick restock): [{ id, stock }] — absolute values.
+    // The product aggregate is recomputed afterwards.
+    let variantStock: { id: string; stock: number }[] | null = null;
+    if (Array.isArray(body.variantStock)) {
+      if (body.variantStock.length === 0) return badRequest("variantStock cannot be empty");
+      variantStock = [];
+      for (const entry of body.variantStock) {
+        const item = (entry ?? {}) as Record<string, unknown>;
+        const variantId = String(item.id ?? "");
+        const stock = Math.max(0, Math.round(Number(item.stock)));
+        if (!variantId || !Number.isFinite(stock)) return badRequest("Invalid variant stock entry");
+        variantStock.push({ id: variantId, stock });
+      }
+      // Validate ids belong to this product BEFORE mutating anything
+      const owned = await db.productVariant.findMany({ where: { productId: id }, select: { id: true } });
+      const ownedIds = new Set(owned.map((v) => v.id));
+      if (variantStock.some((v) => !ownedIds.has(v.id))) {
+        return badRequest("Variant not found for this product");
+      }
+    }
+
+    if (body.stock !== undefined) {
+      // Direct stock sets are ignored for variant products — the aggregate is derived
+      const activeCount = await db.productVariant.count({ where: { productId: id, active: true } });
+      if (activeCount === 0) data.stock = Math.max(0, Number(body.stock) || 0);
+    }
     const lowStockThreshold = parseLowStockThreshold(body.lowStockThreshold);
     if (lowStockThreshold === "invalid") return badRequest("Low-stock threshold must be a whole number of 0 or more");
     if (lowStockThreshold !== null) data.lowStockThreshold = lowStockThreshold;
 
     const wasOutOfStock = existing.stock <= 0;
-    const product = await db.product.update({ where: { id }, data, include: productInclude });
+    const product = await db.$transaction(async (tx) => {
+      if (variantStock) {
+        for (const entry of variantStock) {
+          await tx.productVariant.update({ where: { id: entry.id }, data: { stock: entry.stock } });
+        }
+        const agg = await tx.productVariant.aggregate({
+          where: { productId: id, active: true },
+          _sum: { stock: true },
+        });
+        data.stock = agg._sum.stock ?? 0;
+      }
+      return tx.product.update({ where: { id }, data, include: productInclude });
+    });
     // Restock transition (0 -> >0): fan out back-in-stock notifications.
-    if (wasOutOfStock && body.stock !== undefined && product.stock > 0) {
+    if (wasOutOfStock && (body.stock !== undefined || variantStock !== null) && product.stock > 0) {
       await notifyBackInStock(product);
     }
     return json({ product: serializeProduct(product) });

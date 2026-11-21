@@ -1,29 +1,44 @@
 import 'package:flutter/material.dart';
 
 import '../models/product.dart';
+import '../models/product_variant.dart';
 import 'price_text.dart';
 import 'quantity_stepper.dart';
 import 'star_rating.dart';
 
 /// Product headline block: category, name, rating, price/MRP/discount,
 /// stock status and the quantity stepper.
+///
+/// [variant] is the currently selected variant (null while a variant product
+/// has no option picked yet): the displayed price/mrp/stock switch to the
+/// variant-adjusted values when one is selected.
 class ProductInfoHeader extends StatelessWidget {
   const ProductInfoHeader({
     super.key,
     required this.product,
     required this.quantity,
     required this.onQuantityChanged,
+    this.variant,
   });
 
   final Product product;
   final int quantity;
   final ValueChanged<int> onQuantityChanged;
+  final ProductVariant? variant;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final product = this.product;
-    final stockColor = product.inStock ? Colors.green : theme.colorScheme.error;
+    final delta = variant?.priceDelta ?? 0;
+    final price = product.price + delta;
+    final mrp = product.mrp + delta;
+    // While a variant product has no option picked, availability is unknown.
+    final awaitingSelection = product.hasVariants && variant == null;
+    final stock = variant != null ? variant!.stock : product.stock;
+    final inStock = stock > 0;
+    final stockColor =
+        awaitingSelection ? theme.hintColor : (inStock ? Colors.green : theme.colorScheme.error);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Column(
@@ -45,6 +60,14 @@ class ProductInfoHeader extends StatelessWidget {
             style: theme.textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w700, height: 1.3),
           ),
+          if (variant != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              variant!.label,
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.hintColor),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [
@@ -75,16 +98,16 @@ class ProductInfoHeader extends StatelessWidget {
           Row(
             children: [
               PriceText(
-                paise: product.price,
+                paise: price,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: theme.colorScheme.primary,
                 ),
               ),
-              if (product.mrp > product.price) ...[
+              if (mrp > price) ...[
                 const SizedBox(width: 8),
                 PriceText(
-                  paise: product.mrp,
+                  paise: mrp,
                   style: theme.textTheme.titleSmall?.copyWith(
                     decoration: TextDecoration.lineThrough,
                     color: theme.hintColor,
@@ -114,23 +137,27 @@ class ProductInfoHeader extends StatelessWidget {
           Row(
             children: [
               Icon(
-                product.inStock ? Icons.check_circle : Icons.cancel,
+                awaitingSelection
+                    ? Icons.help_outline
+                    : (inStock ? Icons.check_circle : Icons.cancel),
                 size: 18,
                 color: stockColor,
               ),
               const SizedBox(width: 6),
               Text(
-                product.inStock
-                    ? (product.stock <= 5
-                        ? 'Only ${product.stock} left in stock'
-                        : 'In stock')
-                    : 'Out of stock',
+                awaitingSelection
+                    ? 'Select an option to check availability'
+                    : (inStock
+                        ? (stock <= 5
+                            ? 'Only $stock left in stock'
+                            : 'In stock')
+                        : 'Out of stock'),
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(fontWeight: FontWeight.w600, color: stockColor),
               ),
             ],
           ),
-          if (product.inStock)
+          if (inStock && !awaitingSelection)
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child: Row(
@@ -143,7 +170,7 @@ class ProductInfoHeader extends StatelessWidget {
                   const SizedBox(width: 16),
                   QuantityStepper(
                     value: quantity,
-                    max: product.stock,
+                    max: stock,
                     onChanged: onQuantityChanged,
                   ),
                 ],

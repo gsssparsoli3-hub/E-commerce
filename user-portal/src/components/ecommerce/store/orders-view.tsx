@@ -38,7 +38,7 @@ type ReturnItem = {
   orderItemId: string;
   quantity: number;
   amount: number;
-  orderItem: { name: string; image: string; price: number; quantity: number };
+  orderItem: { name: string; image: string; price: number; quantity: number; variantLabel: string | null };
 };
 type ReturnEvent = { id: string; status: string; note: string | null; createdBy: string | null; createdAt: string };
 type ReturnRequest = {
@@ -365,6 +365,9 @@ export function OrdersView() {
                           <img src={item.image} alt="" className="h-12 w-12 rounded-md object-cover" />
                           <div className="min-w-0 flex-1">
                             <p className="line-clamp-1 text-sm font-medium">{item.name}</p>
+                            {item.variantLabel && (
+                              <p className="text-xs font-semibold text-primary">{item.variantLabel}</p>
+                            )}
                             <p className="text-xs text-muted-foreground">Qty {item.quantity}</p>
                           </div>
                           <span className="text-sm font-semibold">{formatINR(item.price * item.quantity)}</span>
@@ -481,6 +484,9 @@ export function OrdersView() {
                               <img src={it.orderItem.image} alt="" className="h-9 w-9 rounded-md object-cover" />
                               <div className="min-w-0 flex-1">
                                 <p className="line-clamp-1 text-xs font-medium">{it.orderItem.name}</p>
+                                {it.orderItem.variantLabel && (
+                                  <p className="text-[10px] font-semibold text-primary">{it.orderItem.variantLabel}</p>
+                                )}
                                 <p className="text-[11px] text-muted-foreground">Returning qty {it.quantity}</p>
                               </div>
                               <span className="text-xs font-semibold">{formatINR(it.amount)}</span>
@@ -581,6 +587,9 @@ export function OrdersView() {
                     <img src={item.image} alt="" className="h-11 w-11 rounded-md object-cover" />
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-1 text-sm font-medium">{item.name}</p>
+                      {item.variantLabel && (
+                        <p className="text-[11px] font-semibold text-primary">{item.variantLabel}</p>
+                      )}
                       <p className="text-xs text-muted-foreground">{formatINR(item.price)} each · ordered {item.quantity}</p>
                     </div>
                     {qty !== undefined && (

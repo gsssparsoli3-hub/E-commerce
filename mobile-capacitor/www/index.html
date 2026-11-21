@@ -3,13 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ea580c" />
     <title>Shoperic</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body {
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         background: #ffffff;
-        color: #78716c;
+        color: #1c1917;
+        -webkit-font-smoothing: antialiased;
       }
       main {
         min-height: 100dvh;
@@ -17,9 +19,27 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 24px;
+        gap: 28px;
+        padding: 32px 24px;
         text-align: center;
       }
+      /* ── Shoperic wordmark (inline, no external assets) ── */
+      .wordmark {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: #ea580c;
+        user-select: none;
+      }
+      .wordmark svg { flex: none; }
+      .wordmark span {
+        font-size: 34px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+      .tagline { color: #78716c; font-size: 14px; margin-top: -16px; letter-spacing: 0.04em; }
+      h1 { font-size: 20px; font-weight: 700; }
+      /* ── loading state ── */
       .spinner {
         width: 28px;
         height: 28px;
@@ -28,23 +48,129 @@
         border-radius: 50%;
         animation: spin 0.8s linear infinite;
       }
-      p { font-size: 15px; letter-spacing: 0.02em; }
+      p { color: #57534e; font-size: 15px; line-height: 1.6; }
+      .url { font-size: 13px; color: #a8a29e; word-break: break-all; }
+      a { color: #ea580c; font-weight: 600; text-decoration: none; }
+      a:active { opacity: 0.7; }
       @keyframes spin { to { transform: rotate(360deg); } }
+      /* ── setup state ── */
+      .steps {
+        text-align: left;
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        border-radius: 14px;
+        padding: 20px;
+        max-width: 420px;
+        width: 100%;
+      }
+      .steps h2 { font-size: 13px; font-weight: 700; color: #9a3412; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 12px; }
+      .steps ol { list-style: none; counter-reset: step; }
+      .steps li {
+        counter-increment: step;
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        color: #431407;
+        font-size: 14px;
+        line-height: 1.55;
+        padding: 8px 0;
+      }
+      .steps li::before {
+        content: counter(step);
+        flex: none;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #ea580c;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 1px;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12.5px;
+        background: #ffffff;
+        border: 1px solid #fdba74;
+        border-radius: 6px;
+        padding: 1px 6px;
+        color: #9a3412;
+        word-break: break-all;
+      }
+      .note { font-size: 12.5px; color: #a8a29e; max-width: 420px; line-height: 1.6; }
+      [hidden] { display: none !important; }
     </style>
   </head>
   <body>
     <main>
-      <svg
-        width="72" height="72" viewBox="0 0 24 24" fill="none"
-        stroke="#ea580c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-        <line x1="3" y1="6" x2="21" y2="6" />
-        <path d="M16 10a4 4 0 0 1-8 0" />
-      </svg>
-      <div class="spinner" role="status" aria-label="Loading"></div>
-      <p>Loading Shoperic…</p>
+      <div class="wordmark" aria-label="Shoperic">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+        <span>Shoperic</span>
+      </div>
+
+      <!-- Shown while redirecting to the store (STORE_URL known) -->
+      <section id="view-loading" hidden>
+        <div class="spinner" role="status" aria-label="Loading"></div>
+        <p style="margin-top: 4px">Loading Shoperic…</p>
+        <p class="url" id="target-url"></p>
+        <p style="margin-top: 8px; font-size: 13px">
+          Not redirected? <a id="target-link" href="#">Open the store</a>
+        </p>
+      </section>
+
+      <!-- Shown when STORE_URL is not configured (server.url unset) -->
+      <section id="view-setup" hidden>
+        <h1>Store URL not configured</h1>
+        <div class="steps">
+          <h2>Set up this device build</h2>
+          <ol>
+            <li>In <code>mobile-capacitor/</code>, create your env file:<br /><code>cp .env.example .env</code></li>
+            <li>Edit <code>.env</code> and set:<br /><code>STORE_URL=https://your-store-domain.com</code></li>
+            <li>Sync the URL into the app:<br /><code>bun run sync</code></li>
+            <li>Rebuild &amp; reinstall the app on this device.</li>
+          </ol>
+        </div>
+        <p class="note">
+          This page is part of the app shell, not the store. It only appears when
+          <code>STORE_URL</code> is unset — once configured, the app loads the live Shoperic
+          store directly.
+        </p>
+      </section>
     </main>
+
+    <!-- Written by scripts/sync.mjs; missing/404 ⇒ treated as "not configured" -->
+    <script src="./store-url.js"></script>
+    <script>
+      (function () {
+        var url = window.SHOPERIC_STORE_URL;
+        var loading = document.getElementById('view-loading');
+        var setup = document.getElementById('view-setup');
+
+        if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+          document.getElementById('target-url').textContent = url;
+          var link = document.getElementById('target-link');
+          link.href = url;
+          link.addEventListener('click', function (e) {
+            e.preventDefault();
+            window.location.replace(url);
+          });
+          loading.hidden = false;
+          // Brief pause so the branded frame paints instead of a white flash.
+          setTimeout(function () {
+            window.location.replace(url);
+          }, 400);
+        } else {
+          setup.hidden = false;
+        }
+      })();
+    </script>
   </body>
 </html>

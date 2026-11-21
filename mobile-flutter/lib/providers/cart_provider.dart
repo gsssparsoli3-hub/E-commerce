@@ -65,10 +65,12 @@ class CartProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> add(String productId, {int quantity = 1}) async =>
+  Future<void> add(String productId,
+          {int quantity = 1, String? variantId}) async =>
       _applyItems(await _api.addToCart(
         productId: productId,
         quantity: quantity,
+        variantId: variantId,
       ));
 
   Future<void> updateQuantity(String itemId, int quantity) async =>

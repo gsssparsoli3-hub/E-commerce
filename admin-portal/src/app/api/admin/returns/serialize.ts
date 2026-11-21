@@ -18,7 +18,7 @@ export const RETURN_STATUSES = [
 export const adminReturnInclude = {
   user: { select: { id: true, name: true, email: true } },
   order: { select: { id: true, orderNumber: true, paymentMethod: true, paymentStatus: true } },
-  items: { include: { orderItem: { select: { name: true, image: true, price: true, quantity: true, productId: true } } } },
+  items: { include: { orderItem: { select: { name: true, image: true, price: true, quantity: true, productId: true, variantId: true, variantLabel: true } } } },
   events: { orderBy: { createdAt: "asc" as const } },
 } satisfies Prisma.ReturnRequestInclude;
 
@@ -43,7 +43,8 @@ type SerializableAdminReturn = {
     orderItemId: string;
     quantity: number;
     amount: number;
-    orderItem: { name: string; image: string; price: number; quantity: number; productId: string };
+    variantId: string;
+    orderItem: { name: string; image: string; price: number; quantity: number; productId: string; variantId: string; variantLabel: string | null };
   }[];
   events: { id: string; status: string; note: string | null; createdBy: string | null; createdAt: Date }[];
 };
@@ -71,11 +72,14 @@ export function serializeAdminReturn(ret: SerializableAdminReturn) {
       orderItemId: it.orderItemId,
       quantity: it.quantity,
       amount: it.amount,
+      variantId: it.variantId,
       orderItem: {
         name: it.orderItem.name,
         image: it.orderItem.image,
         price: it.orderItem.price,
         quantity: it.orderItem.quantity,
+        variantId: it.orderItem.variantId,
+        variantLabel: it.orderItem.variantLabel,
       },
     })),
     events: ret.events,

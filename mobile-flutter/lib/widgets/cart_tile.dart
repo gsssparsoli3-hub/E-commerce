@@ -48,6 +48,18 @@ class CartTile extends StatelessWidget {
                     style: theme.textTheme.bodySmall
                         ?.copyWith(fontWeight: FontWeight.w600),
                   ),
+                  if (item.variantLabel != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      item.variantLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 4),
                   PriceText(
                     paise: product.price,

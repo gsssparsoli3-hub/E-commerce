@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ea580c" />
+    <title>Shoperic — connection problem</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: #ffffff;
+        color: #1c1917;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        padding: 32px 24px;
+        text-align: center;
+      }
+      .wordmark {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: #ea580c;
+        user-select: none;
+      }
+      .wordmark span {
+        font-size: 34px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+      h1 { font-size: 20px; font-weight: 700; }
+      p { color: #57534e; font-size: 15px; line-height: 1.6; max-width: 420px; }
+      .note { font-size: 12.5px; color: #a8a29e; }
+      button {
+        appearance: none;
+        border: none;
+        border-radius: 999px;
+        background: #ea580c;
+        color: #ffffff;
+        font: inherit;
+        font-weight: 700;
+        font-size: 15px;
+        padding: 13px 32px;
+        cursor: pointer;
+      }
+      button:active { opacity: 0.85; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="wordmark" aria-label="Shoperic">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+        <span>Shoperic</span>
+      </div>
+
+      <h1>Can&rsquo;t reach the store</h1>
+      <p id="message">
+        The Shoperic store could not be loaded. Check your internet connection,
+        then try again.
+      </p>
+      <button id="retry">Try again</button>
+      <p class="note" id="countdown"></p>
+      <p class="note">
+        This page is part of the app shell &mdash; it appears only when the store
+        is unreachable.
+      </p>
+    </main>
+
+    <!-- Same generated file used by index.html (written by scripts/sync.mjs) -->
+    <script src="./store-url.js"></script>
+    <script>
+      (function () {
+        var url = (typeof window.SHOPERIC_STORE_URL === 'string' && /^https?:\/\//i.test(window.SHOPERIC_STORE_URL))
+          ? window.SHOPERIC_STORE_URL
+          : null;
+        var retry = document.getElementById('retry');
+        var message = document.getElementById('message');
+        var countdown = document.getElementById('countdown');
+
+        function backToStore() {
+          if (url) {
+            window.location.replace(url);
+          } else {
+            // No URL known (local-only build): reloading is the best we can do.
+            window.location.reload();
+          }
+        }
+
+        retry.addEventListener('click', backToStore);
+
+        // Auto-retry every 15 s until the user interacts with the page.
+        var seconds = 15;
+        countdown.textContent = 'Retrying automatically in ' + seconds + ' s';
+        var timer = setInterval(function () {
+          seconds--;
+          if (seconds <= 0) {
+            clearInterval(timer);
+            countdown.textContent = 'Retrying…';
+            backToStore();
+          } else {
+            countdown.textContent = 'Retrying automatically in ' + seconds + ' s';
+          }
+        }, 1000);
+
+        // Any interaction cancels the auto-retry countdown.
+        ['pointerdown', 'keydown', 'touchstart'].forEach(function (evt) {
+          document.addEventListener(evt, function () {
+            clearInterval(timer);
+            countdown.textContent = '';
+          }, { once: false, passive: true });
+        });
+
+        if (!url) {
+          message.textContent =
+            'The Shoperic store could not be loaded, and no store URL is configured in this build.';
+        }
+      })();
+    </script>
+  </body>
+</html>

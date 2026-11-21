@@ -46,3 +46,31 @@ void showSnack(BuildContext context, String message) {
       ),
     );
 }
+
+/// Compact relative time for notification rows, e.g. "5 min ago".
+String timeAgo(DateTime time) {
+  var diff = DateTime.now().difference(time);
+  if (diff.isNegative) diff = Duration.zero; // clock skew safety
+  if (diff.inSeconds < 60) return 'Just now';
+  if (diff.inMinutes < 60) {
+    return '${diff.inMinutes} min ago';
+  }
+  if (diff.inHours < 24) {
+    final hours = diff.inHours;
+    return '$hours hour${hours == 1 ? '' : 's'} ago';
+  }
+  if (diff.inDays < 7) {
+    final days = diff.inDays;
+    return '$days day${days == 1 ? '' : 's'} ago';
+  }
+  if (diff.inDays < 30) {
+    final weeks = diff.inDays ~/ 7;
+    return '$weeks week${weeks == 1 ? '' : 's'} ago';
+  }
+  if (diff.inDays < 365) {
+    final months = diff.inDays ~/ 30;
+    return '$months month${months == 1 ? '' : 's'} ago';
+  }
+  final years = diff.inDays ~/ 365;
+  return '$years year${years == 1 ? '' : 's'} ago';
+}

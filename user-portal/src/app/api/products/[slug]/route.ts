@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { cachedJson, notFound, serverError } from "@/lib/api-helpers";
-import { serializeProduct, productInclude } from "@/lib/serializers";
+import { json, notFound, serverError } from "@/lib/api-helpers";
+import { serializeProduct, productInclude, variantSelect } from "@/lib/serializers";
 
 // GET /api/products/[slug] — single product + related + reviews + frequently-bought-together (cached)
 export async function GET(
@@ -10,9 +10,10 @@ export async function GET(
 ) {
   try {
     const { slug } = await params;
+    // Product ships its ACTIVE variants (ordered by position, contract fields only)
     const product = await db.product.findFirst({
       where: { OR: [{ slug }, { id: slug }] },
-      include: productInclude,
+      include: { ...productInclude, variants: { where: { active: true }, orderBy: { position: "asc" }, select: variantSelect } },
     });
     if (!product || product.status !== "ACTIVE") return notFound("Product not found");
 
@@ -55,7 +56,11 @@ export async function GET(
     // Build a set of user IDs who purchased this product (for verified-purchase badges)
     const verifiedUserIds = new Set(fbtReviews.map((oi) => oi.order.userId));
 
-    return cachedJson({
+    // NOTE: product detail is deliberately NOT served with s-maxage/SWR cache
+    // headers — stock/price/variants must reflect admin edits and order-side
+    // stock changes immediately (there is no shared cache to bust on update,
+    // and Chromium's client-side SWR happily serves up-to-2-minute-old data).
+    return json({
       product: serializeProduct(product),
       related: related.map(serializeProduct),
       reviews: reviews.map((r) => ({
@@ -66,7 +71,7 @@ export async function GET(
         const imgs = JSON.parse(p.images || "[]") as string[];
         return { id: p.id, name: p.name, slug: p.slug, price: p.price, mrp: p.mrp, image: imgs[0] ?? "" };
       }),
-    }, { sMaxage: 120, swr: 600 });
+    });
   } catch (error) {
     return serverError(error);
   }

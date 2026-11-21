@@ -4,18 +4,24 @@
   "private": true,
   "description": "Native Android/iOS shell for the Shoperic e-commerce store, built with Capacitor.",
   "scripts": {
-    "sync": "cap sync",
+    "sync": "node scripts/sync.mjs",
+    "sync:prod": "node scripts/sync.mjs --require-https",
+    "cap": "cap",
     "open:android": "cap open android",
     "open:ios": "cap open ios"
   },
   "dependencies": {
     "@capacitor/android": "^6",
+    "@capacitor/app": "^6",
     "@capacitor/core": "^6",
     "@capacitor/ios": "^6",
+    "@capacitor/network": "^6",
     "@capacitor/splash-screen": "^6",
     "@capacitor/status-bar": "^6"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6"
+    "@capacitor/cli": "^6",
+    "@types/node": "^26.6.6",
+    "typescript": "^5"
   }
 }

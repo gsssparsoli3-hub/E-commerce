@@ -100,10 +100,12 @@ export function AdminOrdersView() {
     if (!data) return;
     const rows = data.orders.filter((o) => selectedIds.has(o.id));
     const list = rows.length > 0 ? rows : data.orders;
-    const header = ["Order", "Customer", "Email", "Date", "Payment Method", "Payment Status", "Order Status", "Total", "Courier", "Tracking"];
+    const header = ["Order", "Customer", "Email", "Date", "Payment Method", "Payment Status", "Order Status", "Items", "Total", "Courier", "Tracking"];
     const lines = list.map((o) => [
       o.orderNumber, o.customer, o.customerEmail, formatDateTime(o.createdAt),
-      o.paymentMethod, o.paymentStatus, o.status, (o.total / 100).toFixed(2),
+      o.paymentMethod, o.paymentStatus, o.status,
+      o.items.map((it) => `${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} x${it.quantity}`).join("; "),
+      (o.total / 100).toFixed(2),
       o.courierName ?? "", o.trackingNumber ?? "",
     ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
     const csv = [header.join(","), ...lines].join("\n");
@@ -472,6 +474,9 @@ export function AdminOrdersView() {
                       <img src={item.image} alt="" className="h-11 w-11 rounded-md object-cover" />
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-1 font-medium">{item.name}</p>
+                        {item.variantLabel && (
+                          <p className="text-xs font-semibold text-primary">{item.variantLabel}</p>
+                        )}
                         <p className="text-xs text-muted-foreground">Qty {item.quantity} × {formatINR(item.price)}</p>
                       </div>
                       <span className="font-semibold">{formatINR(item.price * item.quantity)}</span>

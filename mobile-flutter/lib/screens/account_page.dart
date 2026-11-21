@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/address.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
+import '../providers/notifications_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/api_service.dart';
 import '../utils.dart';
@@ -15,6 +16,7 @@ import '../widgets/profile_card.dart';
 import '../widgets/saved_addresses_card.dart';
 import 'auth_page.dart';
 import 'orders_page.dart';
+import 'returns_page.dart';
 
 /// Account tab: profile card, orders link, saved addresses (add/delete),
 /// profile/password editors and sign out.
@@ -91,6 +93,7 @@ class _AccountPageState extends State<AccountPage> {
     );
     if (!confirmed || !mounted) return;
     context.read<CartProvider>().reset();
+    context.read<NotificationsProvider>().reset();
     context.read<AuthProvider>().logout();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
@@ -137,6 +140,20 @@ class _AccountPageState extends State<AccountPage> {
               trailing: const Icon(Icons.chevron_right, color: Colors.grey),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const OrdersPage()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: Icon(Icons.assignment_return_outlined,
+                  color: theme.colorScheme.primary),
+              title: const Text('My Returns'),
+              subtitle: const Text('Track and manage return requests'),
+              trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ReturnsPage()),
               ),
             ),
           ),

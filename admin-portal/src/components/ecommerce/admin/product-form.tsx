@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Star } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,16 @@ import type { Category, Product } from "@/types";
 
 // Product API responses carry lowStockThreshold; it is not on the shared Product type yet.
 type ProductWithStockMeta = Product & { lowStockThreshold?: number };
+
+// Editable variant row (priceDelta is edited in ₹, stored/transmitted in paise)
+type VariantRow = {
+  id?: string; // existing variant id — undefined creates a new row
+  label: string;
+  sku: string;
+  priceDelta: string;
+  stock: string;
+  active: boolean;
+};
 
 export function ProductForm({
   product,
@@ -51,6 +61,38 @@ export function ProductForm({
     return Object.entries(obj).map(([key, value]) => ({ key, value: String(value) }));
   });
 
+  // ---- Variants (size / color / storage…) ----
+  const [variantGroup, setVariantGroup] = useState(
+    product?.variants?.find((v) => v.groupName)?.groupName ?? ""
+  );
+  const [variantRows, setVariantRows] = useState<VariantRow[]>(() =>
+    (product?.variants ?? []).map((v) => ({
+      id: v.id,
+      label: v.label,
+      sku: v.sku ?? "",
+      priceDelta: String(v.priceDelta / 100),
+      stock: String(v.stock),
+      active: v.active,
+    }))
+  );
+  const activeVariantStock = variantRows
+    .filter((r) => r.active)
+    .reduce((s, r) => s + (Math.max(0, Math.round(Number(r.stock) || 0))), 0);
+  const hasActiveVariants = variantRows.some((r) => r.active);
+
+  function updateVariantRow(index: number, patch: Partial<VariantRow>) {
+    setVariantRows((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+  function moveVariantRow(index: number, dir: -1 | 1) {
+    setVariantRows((rows) => {
+      const next = [...rows];
+      const target = index + dir;
+      if (target < 0 || target >= next.length) return rows;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.categoryId) {
@@ -59,6 +101,11 @@ export function ProductForm({
     }
     setBusy(true);
     try {
+      if (variantRows.some((r) => !r.label.trim())) {
+        toast.error("Every variant needs a label");
+        setBusy(false);
+        return;
+      }
       const specsObj: Record<string, string> = {};
       specs.forEach((s) => { if (s.key.trim()) specsObj[s.key.trim()] = s.value.trim(); });
       const payload = {
@@ -81,6 +128,18 @@ export function ProductForm({
         specifications: specsObj,
         featured: form.featured,
         status: form.status,
+        // Full variant set — the server upserts by id, deletes missing rows,
+        // and recomputes product.stock as the sum of ACTIVE variant stocks.
+        variants: variantRows.map((r, i) => ({
+          ...(r.id ? { id: r.id } : {}),
+          label: r.label.trim(),
+          groupName: variantGroup.trim() || null,
+          sku: r.sku.trim() || null,
+          priceDelta: Math.round(Number(r.priceDelta || 0) * 100),
+          stock: Math.max(0, Math.round(Number(r.stock) || 0)),
+          active: r.active,
+          position: i,
+        })),
       };
       if (product) {
         await api(`/admin/products/${product.id}`, { method: "PUT", body: JSON.stringify(payload) });
@@ -120,7 +179,20 @@ export function ProductForm({
 
       <div className="space-y-1.5">
         <Label htmlFor="p-stock">Stock quantity</Label>
-        <Input id="p-stock" required type="number" min="0" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} />
+        <Input
+          id="p-stock"
+          required
+          type="number"
+          min="0"
+          value={hasActiveVariants ? String(activeVariantStock) : form.stock}
+          onChange={(e) => setForm({ ...form, stock: e.target.value })}
+          disabled={hasActiveVariants}
+        />
+        {hasActiveVariants && (
+          <p className="text-xs text-muted-foreground">
+            Auto-computed as the sum of active variant stocks.
+          </p>
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="p-sku">SKU (optional)</Label>
@@ -141,6 +213,95 @@ export function ProductForm({
         <p className="text-xs text-muted-foreground">
           Show low-stock warnings when quantity drops to or below this number.
         </p>
+      </div>
+
+      {/* Variants (size / color / storage…) */}
+      <div className="space-y-2 rounded-lg border p-3 sm:col-span-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="min-w-48 flex-1 space-y-1.5">
+            <Label htmlFor="p-variant-group">Variants — group name (optional)</Label>
+            <Input
+              id="p-variant-group"
+              value={variantGroup}
+              onChange={(e) => setVariantGroup(e.target.value)}
+              placeholder="e.g. Size, Color, Storage"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setVariantRows((rows) => [...rows, { label: "", sku: "", priceDelta: "", stock: "0", active: true }])}
+          >
+            + Add variant
+          </Button>
+        </div>
+        {variantRows.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            No variants — the product sells as a single unit with the stock quantity above. Add rows
+            for sizes, colors or storage tiers with their own stock and price delta.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {variantRows.map((row, i) => (
+              <div key={row.id ?? `new-${i}`} className="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/20 p-2">
+                <Input
+                  className="h-8 min-w-24 flex-1"
+                  placeholder="Label (e.g. XL, Black, 128 GB)"
+                  value={row.label}
+                  onChange={(e) => updateVariantRow(i, { label: e.target.value })}
+                  aria-label={`Variant ${i + 1} label`}
+                />
+                <Input
+                  className="h-8 min-w-20 flex-1"
+                  placeholder="SKU (optional)"
+                  value={row.sku}
+                  onChange={(e) => updateVariantRow(i, { sku: e.target.value })}
+                  aria-label={`Variant ${i + 1} SKU`}
+                />
+                <Input
+                  className="h-8 w-24"
+                  type="number"
+                  step="0.01"
+                  placeholder="± ₹0"
+                  value={row.priceDelta}
+                  onChange={(e) => updateVariantRow(i, { priceDelta: e.target.value })}
+                  aria-label={`Variant ${i + 1} price delta in rupees`}
+                  title="Price delta added to the base price (₹, can be negative)"
+                />
+                <Input
+                  className="h-8 w-20"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={row.stock}
+                  onChange={(e) => updateVariantRow(i, { stock: e.target.value })}
+                  aria-label={`Variant ${i + 1} stock`}
+                />
+                <Switch
+                  checked={row.active}
+                  onCheckedChange={(v) => updateVariantRow(i, { active: v })}
+                  aria-label={`Variant ${row.label || i + 1} active`}
+                />
+                <div className="flex items-center">
+                  <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => moveVariantRow(i, -1)} disabled={i === 0} aria-label="Move variant up">
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => moveVariantRow(i, 1)} disabled={i === variantRows.length - 1} aria-label="Move variant down">
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setVariantRows((rows) => rows.filter((_, j) => j !== i))} aria-label="Remove variant">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Columns: label · SKU · price delta (₹) · stock · active. Total stock ={" "}
+              <span className="font-semibold text-foreground">{activeVariantStock}</span> (active variants).
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="space-y-1.5">

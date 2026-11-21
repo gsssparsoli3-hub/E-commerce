@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/category.dart';
-import 'shop_page.dart' show ShopSort;
+import '../screens/shop_page.dart' show ShopSort;
 
 /// Search field + horizontal category chips + sort dropdown for the shop tab.
 class ShopFilterBar extends StatelessWidget {

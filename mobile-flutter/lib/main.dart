@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/cart_provider.dart';
 import 'providers/catalog_provider.dart';
+import 'providers/notifications_provider.dart';
+import 'providers/recently_viewed_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/splash_page.dart';
 import 'services/api_service.dart';
@@ -27,6 +29,8 @@ class ShopericApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SettingsProvider(api)),
         ChangeNotifierProvider(create: (_) => CatalogProvider(api)),
         ChangeNotifierProvider(create: (_) => CartProvider(api)),
+        ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+        ChangeNotifierProvider(create: (_) => RecentlyViewedProvider()),
       ],
       child: MaterialApp(
         title: 'Shoperic',

@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const itemsRows = order.items.map((it) => `
       <tr>
-        <td style="padding:8px;border-bottom:1px solid #eee;">${escapeHtml(it.name)}</td>
+        <td style="padding:8px;border-bottom:1px solid #eee;">${escapeHtml(it.name)}${it.variantLabel ? `<div style="color:#666;font-size:11px;">${escapeHtml(it.variantLabel)}</div>` : ""}</td>
         <td style="padding:8px;border-bottom:1px solid #eee;text-align:center;">${it.quantity}</td>
         <td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">${formatINR(it.price)}</td>
         <td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">${formatINR(it.price * it.quantity)}</td>

@@ -14,7 +14,7 @@ type CartState = {
   count: () => number;
   subtotal: () => number;
   refresh: () => Promise<void>;
-  add: (productId: string, quantity?: number) => Promise<boolean>;
+  add: (productId: string, quantity?: number, variantId?: string) => Promise<boolean>;
   setQuantity: (itemId: string, quantity: number) => Promise<void>;
   remove: (itemId: string) => Promise<void>;
   clear: () => Promise<void>;
@@ -27,7 +27,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   coupon: null,
 
   count: () => get().items.reduce((s, i) => s + i.quantity, 0),
-  subtotal: () => get().items.reduce((s, i) => s + i.product.price * i.quantity, 0),
+  subtotal: () => get().items.reduce((s, i) => s + (i.unitPrice ?? i.product.price) * i.quantity, 0),
 
   refresh: async () => {
     set({ loading: true });
@@ -39,7 +39,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     }
   },
 
-  add: async (productId, quantity = 1) => {
+  add: async (productId, quantity = 1, variantId) => {
     const user = useAuthStore.getState().user;
     if (!user) {
       useUiStore.getState().openAuth("login");
@@ -48,7 +48,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     try {
       const res = await api<{ items: CartItem[] }>("/cart", {
         method: "POST",
-        body: JSON.stringify({ productId, quantity }),
+        body: JSON.stringify({ productId, quantity, variantId: variantId ?? "" }),
       });
       set({ items: res.items });
       return true;

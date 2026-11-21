@@ -30,7 +30,7 @@ type AdminReturnItem = {
   orderItemId: string;
   quantity: number;
   amount: number;
-  orderItem: { name: string; image: string; price: number; quantity: number };
+  orderItem: { name: string; image: string; price: number; quantity: number; variantId: string; variantLabel: string | null };
 };
 type AdminReturnEvent = { id: string; status: string; note: string | null; createdBy: string | null; createdAt: string };
 type AdminReturn = {
@@ -250,7 +250,7 @@ export function AdminReturnsView() {
                         <p className="text-xs text-muted-foreground">{ret.user.email}</p>
                       </td>
                       <td className="max-w-52 p-3">
-                        <p className="truncate">{ret.items[0]?.orderItem.name ?? "—"}</p>
+                        <p className="truncate">{ret.items[0]?.orderItem.name ?? "—"}{ret.items[0]?.orderItem.variantLabel ? ` (${ret.items[0].orderItem.variantLabel})` : ""}</p>
                         {ret.items.length > 1 && (
                           <p className="text-xs text-muted-foreground">+{ret.items.length - 1} more</p>
                         )}
@@ -329,6 +329,9 @@ export function AdminReturnsView() {
                       <img src={item.orderItem.image} alt="" className="h-11 w-11 rounded-md object-cover" />
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-1 font-medium">{item.orderItem.name}</p>
+                        {item.orderItem.variantLabel && (
+                          <p className="text-xs font-semibold text-primary">{item.orderItem.variantLabel}</p>
+                        )}
                         <p className="text-xs text-muted-foreground">
                           Returning {item.quantity} of {item.orderItem.quantity} · {formatINR(item.orderItem.price)} each
                         </p>

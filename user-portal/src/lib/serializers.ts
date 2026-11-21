@@ -2,6 +2,17 @@ import type { Prisma } from "@prisma/client";
 
 // Central serializers keep API responses consistent and files small.
 
+/** Variant fields shipped on the product-detail API (ACTIVE variants only, ordered by position). */
+export const variantSelect = {
+  id: true,
+  label: true,
+  groupName: true,
+  sku: true,
+  priceDelta: true,
+  stock: true,
+  position: true,
+} satisfies Prisma.ProductVariantSelect;
+
 export function serializeProduct<T extends { category: { id: string; name: string; slug: string }; images: string; tags: string; highlights: string; specifications: string }>(
   product: T & { createdAt: Date }
 ) {
@@ -43,7 +54,7 @@ export function serializeOrder(order: {
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
-  items: { id: string; name: string; image: string; price: number; quantity: number; productId: string }[];
+  items: { id: string; name: string; image: string; price: number; quantity: number; productId: string; variantId?: string; variantLabel?: string | null }[];
   events?: { id: string; type: string; value: string | null; note: string | null; createdBy: string | null; createdAt: Date }[];
 }) {
   return {

@@ -46,12 +46,13 @@ export async function POST(req: NextRequest) {
     const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : null;
 
     // ---- Resolve items: buy-now (single) or entire cart ----
-    type RawItem = { productId: string; quantity: number };
+    // Each item may reference a variant: { productId, quantity, variantId? }.
+    type RawItem = { productId: string; quantity: number; variantId?: string };
     const rawItems: RawItem[] = Array.isArray(body.items) && body.items.length > 0
       ? body.items
       : (await db.cartItem.findMany({
           where: { userId: user.id },
-          select: { productId: true, quantity: true }, // slim — only what we need
+          select: { productId: true, quantity: true, variantId: true }, // slim — only what we need
         }));
 
     if (rawItems.length === 0) return badRequest("Your cart is empty");
@@ -73,14 +74,16 @@ export async function POST(req: NextRequest) {
       return badRequest("Cash on Delivery is currently disabled.");
     }
 
-    // Batch-fetch ALL products in one query instead of looping findUnique per item
+    // Batch-fetch ALL products (with their active variants) in one query — no N+1
     const products = await db.product.findMany({
       where: { id: { in: rawItems.map((r) => String(r.productId)) } },
+      include: { variants: { where: { active: true } } },
     });
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     const lineItems: {
       productId: string; name: string; image: string; price: number; quantity: number;
+      variantId: string; variantLabel: string | null;
     }[] = [];
 
     for (const raw of rawItems) {
@@ -89,16 +92,33 @@ export async function POST(req: NextRequest) {
         return badRequest("One of the products is no longer available");
       }
       const quantity = Math.max(1, Math.min(10, Number(raw.quantity) || 1));
-      if (product.stock < quantity) {
-        return badRequest(`Only ${product.stock} left in stock for ${product.name}`);
+      const variantId = String(raw.variantId ?? "");
+
+      // Variant rules (mirror the cart API): products with active variants require
+      // a selection; a given variantId must be an ACTIVE variant of that product.
+      if (product.variants.length > 0 && !variantId) {
+        return badRequest("Please select an option");
       }
+      const variant = variantId ? product.variants.find((v) => v.id === variantId) : undefined;
+      if (variantId && !variant) {
+        return badRequest("This option is not available for this product");
+      }
+
+      // Stock guard: variant stock when present, aggregate product stock otherwise
+      const stock = variant ? variant.stock : product.stock;
+      if (stock < quantity) {
+        return badRequest(`Only ${stock} left in stock for ${product.name}${variant ? ` (${variant.label})` : ""}`);
+      }
+
       const images = JSON.parse(product.images || "[]") as string[];
       lineItems.push({
         productId: product.id,
         name: product.name,
         image: images[0] ?? "",
-        price: product.price,
+        price: product.price + (variant?.priceDelta ?? 0),
         quantity,
+        variantId,
+        variantLabel: variant?.label ?? null,
       });
     }
 
@@ -127,6 +147,14 @@ export async function POST(req: NextRequest) {
     const orderNumber = `SP-${Date.now().toString(36).toUpperCase()}`;
     const order = await db.$transaction(async (tx) => {
       for (const it of lineItems) {
+        // Variant-level decrement (guarded) + product-level decrement (aggregate)
+        if (it.variantId) {
+          const updatedVariant = await tx.productVariant.updateMany({
+            where: { id: it.variantId, stock: { gte: it.quantity } },
+            data: { stock: { decrement: it.quantity } },
+          });
+          if (updatedVariant.count === 0) throw new Error(`INSUFFICIENT_STOCK:${it.name}`);
+        }
         const updated = await tx.product.updateMany({
           where: { id: it.productId, stock: { gte: it.quantity } },
           data: { stock: { decrement: it.quantity }, soldCount: { increment: it.quantity } },
@@ -202,7 +230,7 @@ export async function POST(req: NextRequest) {
         (${paymentMethod === "COD" ? "Cash on Delivery" : "Online Payment"}) is placed and being processed.</p>
         <p style="margin-bottom:4px;">Items in this order:</p>
         <ul style="margin:0;padding-left:20px;">${order.items
-          .map((it) => `<li>${it.name} × ${it.quantity}</li>`)
+          .map((it) => `<li>${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} × ${it.quantity}</li>`)
           .join("")}</ul>
         ${emailButton(`${origin}/#/orders`, "View my order")}
         <p>We'll email you when it ships.</p>

@@ -41,6 +41,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     await db.$transaction(async (tx) => {
       for (const item of order.items) {
+        // Variant restock (variant may have been deleted — updateMany never throws)
+        if (item.variantId) {
+          await tx.productVariant.updateMany({
+            where: { id: item.variantId },
+            data: { stock: { increment: item.quantity } },
+          });
+        }
         await tx.product.update({
           where: { id: item.productId },
           data: { stock: { increment: item.quantity }, soldCount: { decrement: item.quantity } },

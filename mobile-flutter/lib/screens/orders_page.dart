@@ -7,10 +7,14 @@ import '../services/api_service.dart';
 import '../utils.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/order_card.dart';
+import '../widgets/return_request_sheet.dart';
 import 'auth_page.dart';
+import 'order_track_page.dart';
+import 'returns_page.dart';
 
 /// Order history: pull-to-refresh list of expandable order cards with
-/// cancel support for PLACED/CONFIRMED orders.
+/// track, return (for eligible delivered orders), cancel and returns-list
+/// support.
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key});
 
@@ -116,13 +120,44 @@ class _OrdersPageState extends State<OrdersPage> {
           itemBuilder: (context, index) => OrderCard(
             order: _orders[index],
             onCancel: _confirmCancel,
+            onTrack: _openTracking,
+            onReturn: _openReturnRequest,
           ),
         ),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('My Orders')),
+      appBar: AppBar(
+        title: const Text('My Orders'),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ReturnsPage()),
+            ),
+            icon: const Icon(Icons.assignment_return_outlined),
+            tooltip: 'My returns',
+          ),
+        ],
+      ),
       body: body,
+    );
+  }
+
+  void _openTracking(Order order) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => OrderTrackPage(orderId: order.id)),
+    );
+  }
+
+  Future<void> _openReturnRequest(Order order) async {
+    await showReturnRequestSheet(
+      context,
+      order: order,
+      onSubmitted: () {
+        showSnack(
+            context, 'Return request submitted — see My Returns for status.');
+        _load();
+      },
     );
   }
 }

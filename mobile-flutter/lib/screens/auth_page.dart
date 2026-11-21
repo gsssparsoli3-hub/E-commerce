@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../providers/settings_provider.dart';
 import '../screens/home_shell.dart';
-import 'login_form.dart';
-import 'register_form.dart';
+import '../widgets/login_form.dart';
+import '../widgets/register_form.dart';
 
 /// Login / Register screen with tabs. Shown when there is no session.
 class AuthPage extends StatelessWidget {

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/catalog_provider.dart';
+import '../providers/notifications_provider.dart';
 import 'account_page.dart';
 import 'cart_page.dart';
 import 'home_page.dart';
@@ -29,6 +30,8 @@ class _HomeShellState extends State<HomeShell> {
       context.read<CatalogProvider>().fetchCategories();
       if (context.read<AuthProvider>().isAuthed) {
         context.read<CartProvider>().fetch();
+        // Notification center polling (bell badge): every 45s + on resume.
+        context.read<NotificationsProvider>().startPolling();
       }
     });
   }

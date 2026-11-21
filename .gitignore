@@ -67,3 +67,9 @@ Caddyfile
 # local embedded postgres (sandbox dev)
 .local-pg/
 .local-pg.log
+
+# local embedded postgres data
+db/
+
+# agent scratch
+tool-results/

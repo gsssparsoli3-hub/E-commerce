@@ -41,9 +41,12 @@ export function OrderSummary({
               <img src={item.product.images[0]} alt="" className="h-12 w-12 rounded-md object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-1 text-sm font-medium">{item.product.name}</p>
+                {item.variantLabel && (
+                  <p className="text-xs font-semibold text-primary">{item.variantLabel}</p>
+                )}
                 <p className="text-xs text-muted-foreground">Qty {item.quantity}</p>
               </div>
-              <span className="text-sm font-semibold">{formatINR(item.product.price * item.quantity)}</span>
+              <span className="text-sm font-semibold">{formatINR((item.unitPrice ?? item.product.price) * item.quantity)}</span>
             </div>
           ))}
         </div>

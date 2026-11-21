@@ -22,6 +22,17 @@ export type Category = {
   productCount?: number;
 };
 
+export type ProductVariant = {
+  id: string;
+  label: string;
+  groupName: string | null;
+  sku: string | null;
+  priceDelta: number;
+  stock: number;
+  active: boolean;
+  position: number;
+};
+
 export type Product = {
   id: string;
   name: string;
@@ -44,6 +55,8 @@ export type Product = {
   soldCount: number;
   createdAt: string;
   category: Pick<Category, "id" | "name" | "slug">;
+  /** ALL variants (incl. inactive), ordered by position — admin reads. */
+  variants?: ProductVariant[];
 };
 
 export type Review = {
@@ -82,6 +95,8 @@ export type OrderItem = {
   price: number;
   quantity: number;
   productId: string;
+  variantId: string;
+  variantLabel: string | null;
 };
 
 export type OrderEvent = {

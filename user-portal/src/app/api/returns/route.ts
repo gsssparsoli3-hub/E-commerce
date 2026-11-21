@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
 
     const orderItemMap = new Map(order.items.map((it) => [it.id, it]));
     const seen = new Set<string>();
-    const lines: { orderItemId: string; quantity: number; amount: number }[] = [];
+    const lines: { orderItemId: string; quantity: number; amount: number; variantId: string }[] = [];
     let refundAmount = 0;
 
     for (const raw of rawItems) {
@@ -90,9 +90,9 @@ export async function POST(req: NextRequest) {
         return badRequest(`Return quantity for ${orderItem.name} must be between 1 and ${orderItem.quantity}`);
       }
       seen.add(orderItemId);
-      const amount = orderItem.price * quantity; // paise
+      const amount = orderItem.price * quantity; // paise (unit price already includes the variant delta)
       refundAmount += amount;
-      lines.push({ orderItemId, quantity, amount });
+      lines.push({ orderItemId, quantity, amount, variantId: orderItem.variantId ?? "" });
     }
 
     // ---- Create return + audit trail (transaction; re-check duplicates inside) ----
@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
         <p>Reason: <strong>${reason.replaceAll("_", " ").toLowerCase()}</strong></p>
         <p>Items being returned:</p>
         <ul style="margin:0;padding-left:20px;">${created.items
-          .map((it) => `<li>${it.orderItem.name} × ${it.quantity}</li>`)
+          .map((it) => `<li>${it.orderItem.name}${it.orderItem.variantLabel ? ` (${it.orderItem.variantLabel})` : ""} × ${it.quantity}</li>`)
           .join("")}</ul>
         <p>Refund amount: <strong>${formatINR(refundAmount)}</strong> to your original payment method after pickup and inspection.</p>
         ${emailButton(`${origin}/#/orders`, "View my orders")}

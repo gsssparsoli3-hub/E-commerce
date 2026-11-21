@@ -12,9 +12,157 @@ const db = new PrismaClient();
 
 const IMG = (name: string) => `https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/${name}`;
 
+// ---------- Variant backfill (size / color / storage) ----------
+// Idempotent: only fills products that have NO variants yet, and re-syncs
+// Product.stock to the sum of the seeded variant stocks. Runs on every seed
+// invocation (fresh or already-seeded) without touching admin edits.
+type VariantSeed = { label: string; sku?: string; priceDelta?: number; stock: number };
+type VariantProductSeed = {
+  name: string;
+  groupName: string;
+  // Create the product first when it doesn't exist (used by the smartphone,
+  // which isn't part of the original catalog).
+  ensure?: { slugCat: string; price: number; mrp: number; images: string[]; desc: string; tags: string[]; sold?: number };
+  variants: VariantSeed[];
+};
+const variantSeeds: VariantProductSeed[] = [
+  {
+    name: "Everyday Organic Cotton Tee",
+    groupName: "Size",
+    variants: [
+      { label: "S", sku: "TEE-S", stock: 30 },
+      { label: "M", sku: "TEE-M", stock: 32 },
+      { label: "L", sku: "TEE-L", stock: 28 },
+      { label: "XL", sku: "TEE-XL", stock: 18 },
+      { label: "XXL", sku: "TEE-XXL", priceDelta: 5000, stock: 12 }, // +₹50
+    ],
+  },
+  {
+    name: "CloudStep Running Sneakers",
+    groupName: "Size",
+    variants: [
+      { label: "UK 6", stock: 5 },
+      { label: "UK 7", stock: 8 },
+      { label: "UK 8", stock: 9 },
+      { label: "UK 9", stock: 7 },
+      { label: "UK 10", stock: 4 },
+      { label: "UK 11", priceDelta: 5000, stock: 2 }, // +₹50 for the biggest size
+    ],
+  },
+  {
+    name: "SonicWave Pro Wireless Headphones",
+    groupName: "Color",
+    variants: [
+      { label: "Midnight Black", sku: "SWP-BLK", stock: 25 },
+      { label: "Arctic Silver", sku: "SWP-SLV", priceDelta: 2000, stock: 12 },   // +₹20
+      { label: "Rose Gold", sku: "SWP-RGD", priceDelta: 5000, stock: 8 },       // +₹50
+    ],
+  },
+  {
+    name: "Vertex Spark 5G Smartphone",
+    groupName: "Storage",
+    ensure: {
+      slugCat: "electronics",
+      price: 189900, mrp: 279900,
+      images: [IMG("5dcac8a95de0.jpg"), IMG("6e04d46db918.jpg")],
+      desc: "6.67\" 120Hz AMOLED display, 50MP OIS triple camera and 5000mAh battery with 67W fast charging. Snapdragon processor with 5G, dual SIM and three storage tiers — pick the one that fits you.",
+      tags: ["smartphone", "5g"],
+      sold: 62,
+    },
+    variants: [
+      { label: "64 GB", sku: "SPARK-64", stock: 10 },
+      { label: "128 GB", sku: "SPARK-128", priceDelta: 200000, stock: 15 }, // +₹2,000
+      { label: "256 GB", sku: "SPARK-256", priceDelta: 500000, stock: 8 },  // +₹5,000
+    ],
+  },
+  {
+    name: "Milano Leather Handbag",
+    groupName: "Color",
+    variants: [
+      { label: "Tan", stock: 10 },
+      { label: "Black", stock: 8 },
+      { label: "Oxblood", priceDelta: 10000, stock: 7 }, // +₹100
+    ],
+  },
+  {
+    name: "ZenFlex Yoga Mat",
+    groupName: "Color",
+    variants: [
+      { label: "Teal", stock: 25 },
+      { label: "Charcoal", stock: 18 },
+      { label: "Terracotta", stock: 12 },
+    ],
+  },
+  {
+    name: "VoyagePro Laptop Backpack",
+    groupName: "Color",
+    variants: [
+      { label: "Charcoal Black", stock: 22 },
+      { label: "Slate Grey", stock: 13 },
+      { label: "Forest Green", stock: 10 },
+    ],
+  },
+];
+
+const slugifySeed = (s: string) =>
+  s.toLowerCase().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").slice(0, 70);
+
+async function seedVariants() {
+  for (const def of variantSeeds) {
+    let product = await db.product.findFirst({ where: { name: def.name }, include: { variants: true } });
+    if (!product && def.ensure) {
+      const category = await db.category.findUnique({ where: { slug: def.ensure.slugCat } });
+      if (!category) continue;
+      let sku = `SP-${def.ensure.slugCat.slice(0, 4).toUpperCase()}-V1`;
+      if (await db.product.findFirst({ where: { sku } })) {
+        sku = `${sku}-${Date.now().toString(36).slice(-4)}`;
+      }
+      product = await db.product.create({
+        data: {
+          name: def.name,
+          slug: slugifySeed(def.name),
+          description: def.ensure.desc,
+          price: def.ensure.price,
+          mrp: def.ensure.mrp,
+          sku,
+          stock: 0,
+          categoryId: category.id,
+          images: JSON.stringify(def.ensure.images),
+          tags: JSON.stringify(def.ensure.tags),
+          soldCount: def.ensure.sold ?? 0,
+          status: "ACTIVE",
+        },
+        include: { variants: true },
+      });
+      console.log(`  + product: ${product.name} (variant demo)`);
+    }
+    if (!product) continue; // product not seeded (partial DB) — skip silently
+    if (product.variants.length > 0) continue; // already has variants — never overwrite admin edits
+
+    await db.productVariant.createMany({
+      data: def.variants.map((v, i) => ({
+        productId: product!.id,
+        label: v.label,
+        groupName: def.groupName,
+        sku: v.sku ?? null,
+        priceDelta: v.priceDelta ?? 0,
+        stock: v.stock,
+        active: true,
+        position: i,
+      })),
+    });
+    // Invariant: product.stock == sum of active variant stocks
+    const total = def.variants.reduce((s, v) => s + v.stock, 0);
+    await db.product.update({ where: { id: product.id }, data: { stock: total } });
+    console.log(`  + variants: ${product.name} → ${def.variants.length} ${def.groupName.toLowerCase()} options (stock ${total})`);
+  }
+}
+
 async function main() {
   const existing = await db.product.count();
   if (existing > 0 && !process.env.FORCE) {
+    // Already seeded — still (re)apply the idempotent variant backfill below.
+    await seedVariants();
     console.log("Database already seeded. Set FORCE=1 to reseed. Skipping.");
     return;
   }
@@ -112,6 +260,13 @@ async function main() {
       images: [IMG("c54c62e85e42.jpg"), IMG("4868c90997bd.jpeg")],
       tags: ["wearable", "fitness", "bestseller"],
       desc: "1.85\" AMOLED always-on display with 120+ sports modes, SpO2 and 24x7 heart-rate tracking, sleep score and 10-day battery. IP68 water resistant with smart notifications and AI health insights.",
+    },
+    {
+      name: "Vertex Spark 5G Smartphone",
+      cat: "electronics", price: 189900, mrp: 279900, stock: 33, sold: 62,
+      images: [IMG("5dcac8a95de0.jpg"), IMG("6e04d46db918.jpg")],
+      tags: ["smartphone", "5g"],
+      desc: "6.67\" 120Hz AMOLED display, 50MP OIS triple camera and 5000mAh battery with 67W fast charging. Snapdragon processor with 5G, dual SIM and three storage tiers — pick the one that fits you.",
     },
     {
       name: "BoomBox Mini Bluetooth Speaker", cat: "electronics", price: 99900, mrp: 199900, stock: 80, sold: 96,
@@ -307,6 +462,9 @@ async function main() {
 
   // NOTE: No demo orders / payments are seeded — the admin dashboard and orders
   // list start clean. Revenue and order stats will only reflect real activity.
+
+  // ---------- Variants (size / color / storage) ----------
+  await seedVariants();
 
   // ---------- Sample address for the demo customer ----------
   await db.address.create({

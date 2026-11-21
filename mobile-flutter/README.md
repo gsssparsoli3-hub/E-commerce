@@ -9,17 +9,25 @@ wishlist, addresses, checkout (Cash on Delivery) and order management.
 
 - **Auth** — register / login with email + password (JWT bearer token),
   profile editing and password change.
-- **Catalog** — categories, search, sort (newest, popular, price, rating,
-  discount), paginated grid with load-more, product details with image
-  carousel, stock status and related products.
+- **Catalog** — categories, search with autocomplete suggestions, sort
+  (newest, popular, price, rating, discount), paginated grid with load-more,
+  product details with image carousel, stock status, variant selector and
+  related products.
 - **Reviews** — read published reviews and write your own (1-5 stars).
 - **Cart** — quantity steppers, remove, coupon validation and live totals
-  with free-shipping thresholds.
+  with free-shipping thresholds (variant-aware lines).
 - **Wishlist** — one-tap add/remove from any product card or detail page.
-- **Checkout** — saved address selection (with add/delete), COD and a
-  Razorpay option (online payment is completed on the web store for now).
+- **Checkout** — saved address selection (with add/delete), COD and native
+  Razorpay payments (cards / UPI / netbanking / wallets) verified on the
+  server.
 - **Orders** — full history with color-coded status chips, expandable
-  details and cancellation while the order is still PLACED/CONFIRMED.
+  details, cancellation while still PLACED/CONFIRMED, per-order tracking
+  timeline with courier/AWB info and returns (RMA) for eligible delivered
+  orders.
+- **Notifications** — in-app notification center with unread badge
+  (polling) and type filters.
+- **Recently viewed** — local shelf of the last products opened.
+- **Stock alerts** — "Notify me when available" for out-of-stock products.
 
 ## Architecture
 
@@ -123,11 +131,13 @@ configs in `android/app/build.gradle` (standard Flutter process — run
   `129900` = ₹1,299). Always format money with `ApiService.formatINR`
   (or the `PriceText` widget), which renders Indian comma grouping
   (`₹12,99,999`) and appends paise only when needed.
-- **Razorpay** — COD is fully supported. Selecting Razorpay places the
-  order and shows a "complete payment on the web store" fallback. To wire
-  up native payments, add the `razorpay_flutter` dependency and use the
-  `{ keyId, orderId, amount }` payload already returned by
-  `POST /api/orders`.
+- **Razorpay** — COD and native online payments are both supported.
+  Selecting Razorpay places the order (`POST /api/orders` returns a
+  `{ keyId, orderId, amount }` session), opens the `razorpay_flutter`
+  checkout natively and verifies the result via
+  `POST /api/payments/razorpay/verify`.
+- **Recently viewed** — kept in memory only (like the session token); the
+  shelf starts empty on a cold start and fills as the customer browses.
 - **Order status colors** — PLACED (blue), CONFIRMED (purple), SHIPPED
   (amber), DELIVERED (green), CANCELLED (red) — see
   `lib/models/order.dart`.

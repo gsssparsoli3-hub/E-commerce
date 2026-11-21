@@ -29,7 +29,8 @@ export function CartView() {
 
   const [couponInput, setCouponInput] = useState("");
 
-  const subtotal = items.reduce((s, i) => s + i.product.price * i.quantity, 0);
+  const linePrice = (i: typeof items[number]) => (i.unitPrice ?? i.product.price);
+  const subtotal = items.reduce((s, i) => s + linePrice(i) * i.quantity, 0);
   const shipping = !settings ? 0 : (settings.freeShippingAbove > 0 && subtotal >= settings.freeShippingAbove ? 0 : subtotal > 0 ? settings.shippingFee : 0);
   const discount = activeCoupon && activeCoupon.discount <= subtotal ? activeCoupon.discount : 0;
   const total = subtotal - discount + shipping;
@@ -98,6 +99,9 @@ export function CartView() {
                       >
                         {item.product.name}
                       </button>
+                      {item.variantLabel && (
+                        <p className="mt-0.5 text-xs font-semibold text-primary">{item.variantLabel}</p>
+                      )}
                       <p className="mt-0.5 text-xs text-muted-foreground">{item.product.category.name}</p>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,7 +120,7 @@ export function CartView() {
                           <Trash2 className="h-3.5 w-3.5" /> Remove
                         </button>
                       </div>
-                      <Price price={item.product.price * item.quantity} mrp={item.product.mrp * item.quantity} />
+                      <Price price={linePrice(item) * item.quantity} mrp={item.product.mrp * item.quantity} />
                     </div>
                   </div>
                 </CardContent>

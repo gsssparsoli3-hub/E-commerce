@@ -36,7 +36,7 @@ export function CheckoutView() {
     fullName: "", phone: "", line1: "", line2: "", city: "", state: "", pincode: "",
   });
 
-  const subtotal = items.reduce((s, i) => s + i.product.price * i.quantity, 0);
+  const subtotal = items.reduce((s, i) => s + (i.unitPrice ?? i.product.price) * i.quantity, 0);
   const shipping = computeShipping(subtotal, settings);
   const discount = computeDiscount(coupon, subtotal);
   const total = subtotal - discount + shipping;

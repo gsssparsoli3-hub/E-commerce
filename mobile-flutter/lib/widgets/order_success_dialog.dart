@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../config.dart';
 import '../models/api_results.dart';
 import '../services/api_service.dart';
 
 /// Post-order success dialog. COD orders confirm cash on delivery; Razorpay
-/// orders point the user to the web store to complete the payment.
+/// orders were already paid and verified in-app by the time this shows.
 Future<void> showOrderSuccessDialog(
   BuildContext context, {
   required PlaceOrderResult result,
@@ -16,14 +15,14 @@ Future<void> showOrderSuccessDialog(
   final message = method == 'COD'
       ? 'Your order #$orderNumber has been placed. Pay $total in cash on '
           'delivery.'
-      : 'Your order #$orderNumber has been created. Complete the payment of '
-          '$total on the web store at $storeUrl.';
+      : 'Payment of $total received — order #$orderNumber is confirmed. '
+          "We'll notify you as it progresses.";
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) => AlertDialog(
       icon: Icon(Icons.check_circle, color: Colors.green.shade600, size: 52),
-      title: const Text('Order placed!'),
+      title: method == 'COD' ? const Text('Order placed!') : const Text('Payment successful!'),
       content: Text(message),
       actions: [
         FilledButton(

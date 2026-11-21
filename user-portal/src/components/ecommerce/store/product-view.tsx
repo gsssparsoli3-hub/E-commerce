@@ -27,6 +27,7 @@ import { useUiStore } from "@/stores/ui";
 import { useRecentlyViewedStore } from "@/stores/recently-viewed";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { formatINR } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { Product, Review } from "@/types";
 
 type FBTItem = { id: string; name: string; slug: string; price: number; mrp: number; image: string };
@@ -53,6 +54,8 @@ export function ProductView({ slug }: { slug: string }) {
   const [data, setData] = useState<ProductData | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [quantity, setQuantity] = useState(1);
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [variantHint, setVariantHint] = useState(false);
   const [showEmi, setShowEmi] = useState(false);
   const [showSpecs, setShowSpecs] = useState(true);
   const [alertSubscribed, setAlertSubscribed] = useState(false);
@@ -75,6 +78,8 @@ export function ProductView({ slug }: { slug: string }) {
         setData({ forSlug: slug, product: res.product, related: res.related, frequentlyBought: res.frequentlyBought ?? [] });
         setReviews(res.reviews ?? []);
         setQuantity(1);
+        setSelectedVariantId("");
+        setVariantHint(false);
         if (res.product) {
           const imgs = res.product.images ?? [];
           addRecent({
@@ -139,10 +144,40 @@ export function ProductView({ slug }: { slug: string }) {
     );
   }
 
-  const discount = product.mrp > product.price ? Math.round(((product.mrp - product.price) / product.mrp) * 100) : 0;
-  const savings = product.mrp - product.price;
+  // ---- Variants (size / color / storage…) ----
+  const variants = product.variants ?? [];
+  const hasVariants = variants.length > 0;
+  const selectedVariant = hasVariants ? variants.find((v) => v.id === selectedVariantId) ?? null : null;
+  const variantGroupLabel = variants.find((v) => v.groupName)?.groupName ?? "Option";
+  const allVariantsOutOfStock = hasVariants && variants.every((v) => v.stock === 0);
+  // Selected variant drives price + stock; without a selection the aggregate is shown
+  const displayPrice = selectedVariant ? product.price + selectedVariant.priceDelta : product.price;
+  const displayStock = selectedVariant ? selectedVariant.stock : product.stock;
+
+  // Add to cart / buy now — variant products require a selection first (no request is sent)
+  function ensureVariantSelected(): boolean {
+    if (hasVariants && !selectedVariant) {
+      setVariantHint(true);
+      return false;
+    }
+    return true;
+  }
+
+  async function handleAddToCart(buyNow = false) {
+    if (!product) return;
+    if (!ensureVariantSelected()) return;
+    const ok = await addToCart(product.id, quantity, selectedVariant?.id);
+    if (ok) {
+      if (buyNow) navigate("/checkout");
+      else toast.success("Added to cart", { description: `${product.name}${selectedVariant ? ` · ${selectedVariant.label}` : ""}` });
+    }
+  }
+
+  const discount = product.mrp > displayPrice ? Math.round(((product.mrp - displayPrice) / product.mrp) * 100) : 0;
+  const savings = Math.max(0, product.mrp - displayPrice);
   const lowStockThreshold = (product as ProductWithStockMeta).lowStockThreshold ?? 5;
-  const isLowStock = product.stock > 0 && product.stock <= lowStockThreshold;
+  const isLowStock = displayStock > 0 && displayStock <= lowStockThreshold;
+  const outOfStock = hasVariants ? allVariantsOutOfStock : product.stock === 0;
 
   async function subscribeStockAlert() {
     if (!product) return;
@@ -176,12 +211,12 @@ export function ProductView({ slug }: { slug: string }) {
     }
   }
 
-  // EMI calculations (no-cost EMI for 3/6 months, standard for 9/12)
+  // EMI calculations (no-cost EMI for 3/6 months, standard for 9/12) — on the selected variant price
   const emiOptions = [
-    { months: 3, amount: Math.ceil(product.price / 3 / 100) * 100, type: "No Cost EMI" },
-    { months: 6, amount: Math.ceil(product.price / 6 / 100) * 100, type: "No Cost EMI" },
-    { months: 9, amount: Math.ceil(product.price * 1.12 / 9 / 100) * 100, type: "Standard EMI (12%)" },
-    { months: 12, amount: Math.ceil(product.price * 1.14 / 12 / 100) * 100, type: "Standard EMI (14%)" },
+    { months: 3, amount: Math.ceil(displayPrice / 3 / 100) * 100, type: "No Cost EMI" },
+    { months: 6, amount: Math.ceil(displayPrice / 6 / 100) * 100, type: "No Cost EMI" },
+    { months: 9, amount: Math.ceil(displayPrice * 1.12 / 9 / 100) * 100, type: "Standard EMI (12%)" },
+    { months: 12, amount: Math.ceil(displayPrice * 1.14 / 12 / 100) * 100, type: "Standard EMI (14%)" },
   ];
 
   // Derived specs (fallback when product.specifications is empty)
@@ -207,17 +242,21 @@ export function ProductView({ slug }: { slug: string }) {
   const fbtTotal = product.price + fbt.reduce((s, p) => s + p.price, 0);
 
   async function addFbtToCart() {
+    if (!ensureVariantSelected()) return;
     let ok = 0;
-    const items = [{ id: product!.id, qty: 1 }, ...fbt.map((p) => ({ id: p.id, qty: 1 }))];
+    const items = [
+      { id: product!.id, qty: 1, variantId: selectedVariant?.id },
+      ...fbt.map((p) => ({ id: p.id, qty: 1, variantId: undefined as string | undefined })),
+    ];
     for (const it of items) {
-      const r = await addToCart(it.id, it.qty);
+      const r = await addToCart(it.id, it.qty, it.variantId);
       if (r) ok++;
     }
     if (ok === items.length) {
       toast.success("All items added to cart");
       navigate("/cart");
     } else {
-      toast.error("Some items are out of stock");
+      toast.error("Some items could not be added — check options and stock");
     }
   }
 
@@ -260,46 +299,84 @@ export function ProductView({ slug }: { slug: string }) {
 
           {/* Price */}
           <div className="space-y-1">
-            <Price price={product.price} mrp={product.mrp} size="lg" />
+            <Price price={displayPrice} mrp={product.mrp} size="lg" />
             {savings > 0 && (
               <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">You save {formatINR(savings)} ({discount}%)</p>
             )}
-            <p className="text-xs text-muted-foreground">Inclusive of all taxes</p>
+            <p className="text-xs text-muted-foreground">Inclusive of all taxes{selectedVariant?.priceDelta ? " · price includes the selected option" : ""}</p>
           </div>
 
           <Separator />
+
+          {/* Variant selector (size / color / storage…) */}
+          {hasVariants && (
+            <div className="space-y-2">
+              <p className="text-sm font-bold">
+                {variantGroupLabel}:{" "}
+                <span className={cn("font-semibold", selectedVariant ? "text-foreground" : "text-muted-foreground")}>
+                  {selectedVariant ? selectedVariant.label : "Select an option"}
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {variants.map((v) => {
+                  const selected = v.id === selectedVariantId;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      disabled={v.stock === 0}
+                      onClick={() => { setSelectedVariantId(v.id); setVariantHint(false); setQuantity(1); }}
+                      aria-pressed={selected}
+                      aria-label={`${variantGroupLabel} ${v.label}${v.stock === 0 ? " (out of stock)" : ""}`}
+                      className={cn(
+                        "min-w-11 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
+                        selected
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-input bg-background hover:border-primary/50 hover:text-foreground",
+                        v.stock === 0 && "cursor-not-allowed border-dashed text-muted-foreground line-through opacity-60 hover:border-input"
+                      )}
+                    >
+                      {v.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {variantHint && (
+                <p className="text-xs font-semibold text-destructive">Please select an option</p>
+              )}
+            </div>
+          )}
 
           {/* Pincode delivery check */}
           <PincodeChecker codEnabled={codEnabled} />
 
           {/* Stock + quantity */}
           <div className="flex flex-wrap items-center gap-3">
-            {product.stock > 0 ? (
-              isLowStock ? (
-                <Badge variant="secondary" className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                  <TriangleAlert className="h-3 w-3" /> Only {product.stock} left in stock — order soon
-                </Badge>
-              ) : (
-                <Badge variant="secondary" className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                  <Package className="h-3 w-3" /> {product.stock} in stock
-                </Badge>
-              )
+            {!outOfStock && (isLowStock ? (
+              <Badge variant="secondary" className="gap-1 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                <TriangleAlert className="h-3 w-3" /> Only {displayStock} left in stock — order soon
+              </Badge>
             ) : (
+              <Badge variant="secondary" className="gap-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                <Package className="h-3 w-3" /> {displayStock} in stock
+              </Badge>
+            ))}
+            {outOfStock && (
               <Badge variant="secondary" className="gap-1 bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">
                 <Package className="h-3 w-3" /> Out of stock
               </Badge>
             )}
-            {product.stock > 0 && (
+            {!outOfStock && (
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">Qty:</span>
-                <QuantityStepper value={quantity} onChange={setQuantity} max={Math.max(1, Math.min(10, product.stock))} />
+                <QuantityStepper value={quantity} onChange={setQuantity} max={Math.max(1, Math.min(10, selectedVariant ? selectedVariant.stock : product.stock))} />
               </div>
             )}
           </div>
 
           {/* Actions */}
           <div className="flex flex-col gap-2.5 sm:flex-row">
-            {product.stock === 0 ? (
+            {outOfStock ? (
               alertSubscribed ? (
                 <div className="flex flex-1 flex-col gap-1.5">
                   <Button size="lg" variant="outline" disabled
@@ -319,12 +396,10 @@ export function ProductView({ slug }: { slug: string }) {
               )
             ) : (
               <>
-                <Button size="lg" className="flex-1 rounded-full text-base"
-                  onClick={async () => { const ok = await addToCart(product.id, quantity); if (ok) toast.success("Added to cart", { description: product.name }); }}>
+                <Button size="lg" className="flex-1 rounded-full text-base" onClick={() => handleAddToCart(false)}>
                   <ShoppingCart className="h-5 w-5" /> Add to Cart
                 </Button>
-                <Button size="lg" variant="secondary" className="flex-1 rounded-full text-base"
-                  onClick={async () => { const ok = await addToCart(product.id, quantity); if (ok) navigate("/checkout"); }}>
+                <Button size="lg" variant="secondary" className="flex-1 rounded-full text-base" onClick={() => handleAddToCart(true)}>
                   <Zap className="h-5 w-5" /> Buy Now
                 </Button>
               </>

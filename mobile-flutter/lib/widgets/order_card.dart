@@ -8,13 +8,22 @@ import 'money_row.dart';
 import 'order_status_chip.dart';
 import 'price_text.dart';
 
-/// Expandable order card: status chip and summary in the header; items,
-/// money breakdown, delivery address and cancel button when expanded.
+/// Expandable order card: status chip and summary in the header; items
+/// (with variant labels), money breakdown, delivery address, shipment info
+/// and track / return / cancel actions when expanded.
 class OrderCard extends StatelessWidget {
-  const OrderCard({super.key, required this.order, required this.onCancel});
+  const OrderCard({
+    super.key,
+    required this.order,
+    required this.onCancel,
+    this.onTrack,
+    this.onReturn,
+  });
 
   final Order order;
   final ValueChanged<Order> onCancel;
+  final ValueChanged<Order>? onTrack;
+  final ValueChanged<Order>? onReturn;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +96,25 @@ class OrderCard extends StatelessWidget {
               value: ApiService.formatINR(order.total),
               emphasized: true,
             ),
+            if (order.courierName != null || order.trackingNumber != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Shipment',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: theme.hintColor,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  if (order.courierName != null) order.courierName!,
+                  if (order.trackingNumber != null)
+                    'AWB ${order.trackingNumber}',
+                ].join(' · '),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
             if (order.address != null) ...[
               const SizedBox(height: 8),
               Text(
@@ -107,19 +135,35 @@ class OrderCard extends StatelessWidget {
                     ?.copyWith(color: theme.hintColor),
               ),
             ],
-            if (order.canCancel)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: OutlinedButton.icon(
-                  onPressed: () => onCancel(order),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                    side: BorderSide(color: theme.colorScheme.error),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (onTrack != null)
+                  OutlinedButton.icon(
+                    onPressed: () => onTrack!(order),
+                    icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                    label: const Text('Track order'),
                   ),
-                  icon: const Icon(Icons.close, size: 18),
-                  label: const Text('Cancel order'),
-                ),
-              ),
+                if (onReturn != null && order.canReturn)
+                  OutlinedButton.icon(
+                    onPressed: () => onReturn!(order),
+                    icon: const Icon(Icons.assignment_return_outlined, size: 18),
+                    label: const Text('Return or replace items'),
+                  ),
+                if (order.canCancel)
+                  OutlinedButton.icon(
+                    onPressed: () => onCancel(order),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                      side: BorderSide(color: theme.colorScheme.error),
+                    ),
+                    icon: const Icon(Icons.close, size: 18),
+                    label: const Text('Cancel order'),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -152,6 +196,16 @@ class OrderCard extends StatelessWidget {
                   style: theme.textTheme.bodySmall
                       ?.copyWith(fontWeight: FontWeight.w600),
                 ),
+                if (item.variantLabel != null)
+                  Text(
+                    item.variantLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 Text(
                   'Qty: ${item.quantity}',
                   style: theme.textTheme.labelSmall

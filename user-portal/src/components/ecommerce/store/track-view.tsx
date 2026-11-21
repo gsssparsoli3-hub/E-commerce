@@ -70,7 +70,7 @@ type TrackedOrder = {
   courierName?: string | null;
   trackingNumber?: string | null;
   trackingUrl?: string | null;
-  items: { name: string; quantity: number; image: string; price: number }[];
+  items: { name: string; quantity: number; image: string; price: number; variantLabel: string | null }[];
   events?: { type: string; value: string | null; note: string | null; createdAt: string }[];
 };
 
@@ -323,6 +323,9 @@ export function TrackView() {
                   <img src={item.image} alt="" className="h-12 w-12 rounded-md object-cover" />
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-1 text-sm font-medium">{item.name}</p>
+                    {item.variantLabel && (
+                      <p className="text-xs font-semibold text-primary">{item.variantLabel}</p>
+                    )}
                     <p className="text-xs text-muted-foreground">Qty {item.quantity}</p>
                   </div>
                   <span className="text-sm font-semibold">{formatINR(item.price * item.quantity)}</span>

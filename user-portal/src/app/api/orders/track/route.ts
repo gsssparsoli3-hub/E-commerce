@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       where: { orderNumber },
       include: {
         user: { select: { email: true } },
-        items: { select: { name: true, quantity: true, image: true, price: true } },
+        items: { select: { name: true, quantity: true, image: true, price: true, variantLabel: true } },
         events: { orderBy: { createdAt: "asc" }, select: { type: true, value: true, note: true, createdAt: true } },
       },
     });
@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
           quantity: i.quantity,
           image: i.image,
           price: i.price,
+          variantLabel: i.variantLabel,
         })),
         events: order.events.map((e) => ({
           type: e.type,

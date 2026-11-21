@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../config.dart';
 import '../models/app_settings.dart';
 
-/// Payment method chooser for checkout. COD is fully supported; Razorpay
-/// shows a note that the gateway payment is completed on the web store.
+/// Payment method chooser for checkout. Both COD and Razorpay (native,
+/// in-app checkout) are supported.
 class PaymentOptions extends StatelessWidget {
   const PaymentOptions({
     super.key,
@@ -70,7 +69,8 @@ class PaymentOptions extends StatelessWidget {
                     if (value != null) onChanged(value);
                   },
                   title: const Text('Razorpay (Online)'),
-                  subtitle: const Text('Cards, UPI, netbanking and wallets'),
+                  subtitle: const Text(
+                      'Pay securely with cards, UPI, netbanking and wallets'),
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                 ),
@@ -79,20 +79,20 @@ class PaymentOptions extends StatelessWidget {
                   margin: const EdgeInsets.only(top: 4),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
+                    color: Colors.green.shade50,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.amber.shade200),
+                    border: Border.all(color: Colors.green.shade200),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline, color: Colors.amber.shade900),
+                      Icon(Icons.lock_outline, color: Colors.green.shade800),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Online payments are completed on the web store for '
-                          'now. After placing your order, finish the payment at '
-                          '$storeUrl.',
+                          'You will be asked to complete the payment right '
+                          'after placing the order. Your payment is verified '
+                          'securely before the order is confirmed.',
                           style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
                         ),
                       ),

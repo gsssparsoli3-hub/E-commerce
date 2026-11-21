@@ -19,8 +19,8 @@ import {
 import { StatusBadge } from "../shared/status-badge";
 import { Pagination } from "../shared/pagination";
 import { ProductForm } from "./product-form";
-// Shared inline restock control (defined alongside the dashboard low-stock panel).
-import { RestockPopover } from "./dashboard-view";
+// Shared inline restock control (variant-aware) — used by stock badges here.
+import { RestockPopover } from "./restock-popover";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/client-api";
 import { formatINR } from "@/lib/format";

@@ -1,3 +1,4 @@
+import 'category.dart';
 import 'order.dart';
 import 'product.dart';
 import 'user.dart';
@@ -35,6 +36,43 @@ class ProductDetailResult {
   final List<Product> related;
 }
 
+/// One lightweight product match from GET /api/products/suggest (search
+/// autocomplete): no full product payload, just enough to render a row.
+class SuggestedProduct {
+  const SuggestedProduct({
+    required this.id,
+    required this.name,
+    required this.slug,
+    required this.price,
+    this.image,
+  });
+
+  final String id;
+  final String name;
+  final String slug;
+  final int price; // paise
+  final String? image;
+
+  factory SuggestedProduct.fromJson(Map<String, dynamic> json) =>
+      SuggestedProduct(
+        id: json['id']?.toString() ?? '',
+        name: json['name'] as String? ?? '',
+        slug: json['slug'] as String? ?? '',
+        price: json['price'] is num ? (json['price'] as num).toInt() : 0,
+        image: (json['image'] as String?)?.isNotEmpty == true
+            ? json['image'] as String?
+            : null,
+      );
+}
+
+/// Response of GET /api/products/suggest: matching products and categories.
+class ProductSuggestResult {
+  const ProductSuggestResult({required this.products, required this.categories});
+
+  final List<SuggestedProduct> products;
+  final List<Category> categories;
+}
+
 /// A validated coupon (from POST /api/coupons/validate).
 class CouponResult {
   const CouponResult({required this.code, required this.discount});
@@ -43,10 +81,8 @@ class CouponResult {
   final int discount; // paise
 }
 
-/// Razorpay session info returned when placing a RAZORPAY order.
-///
-/// The app does not complete the gateway checkout natively yet; this is kept
-/// so the flow can be wired to `razorpay_flutter` later.
+/// Razorpay session info returned when placing a RAZORPAY order: used to
+/// open the native checkout and then verify the payment server-side.
 class RazorpayInfo {
   const RazorpayInfo({
     required this.keyId,

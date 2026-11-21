@@ -1,4 +1,5 @@
 import 'category.dart';
+import 'product_variant.dart';
 
 /// A catalog product (from /api/products and /api/products/{slug}).
 ///
@@ -19,6 +20,7 @@ class Product {
     required this.reviewCount,
     required this.soldCount,
     required this.featured,
+    this.variants = const [],
     this.sku,
     this.category,
     this.createdAt,
@@ -40,8 +42,22 @@ class Product {
   final String? sku;
   final Category? category;
   final DateTime? createdAt;
+  final List<ProductVariant> variants; // active variants; empty for simple products
 
   bool get inStock => stock > 0;
+
+  /// True when the product offers variants (a variant must be picked on the
+  /// detail page before it can be added to the cart).
+  bool get hasVariants => variants.isNotEmpty;
+
+  /// The variant with [id], or null when the id is absent/null.
+  ProductVariant? variantById(String? id) {
+    if (id == null) return null;
+    for (final variant in variants) {
+      if (variant.id == id) return variant;
+    }
+    return null;
+  }
 
   String? get image => images.isNotEmpty ? images.first : null;
 
@@ -68,6 +84,11 @@ class Product {
       soldCount: _toInt(json['soldCount']),
       featured: json['featured'] == true,
       sku: json['sku'] as String?,
+      variants: (json['variants'] as List?)
+              ?.whereType<Map>()
+              .map((e) => ProductVariant.fromJson(e.cast<String, dynamic>()))
+              .toList() ??
+          const [],
       category: json['category'] is Map
           ? Category.fromJson((json['category'] as Map).cast<String, dynamic>())
           : null,

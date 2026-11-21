@@ -115,6 +115,7 @@ model Product {
   orderItems    OrderItem[]
   wishlistItems WishlistItem[]
   stockAlerts   BackInStockAlert[]
+  variants      ProductVariant[]
 
   @@index([categoryId, status])
   @@index([featured, status])
@@ -144,16 +145,36 @@ model Review {
 
 // ============ CART & WISHLIST ============
 
+// Per-product sellable variants (size / color / storage…). A product with no
+// variants keeps behaving as a single sellable unit (backward compatible).
+model ProductVariant {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  label       String              // display: "XL", "Black", "128 GB"
+  groupName   String?             // optional heading: "Size", "Color", "Storage"
+  sku         String?
+  priceDelta  Int      @default(0) // paise, may be negative
+  stock       Int      @default(0)
+  active      Boolean  @default(true)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([productId])
+}
+
 model CartItem {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId String   @default("") // "" = no variant (whole-product line)
   quantity  Int      @default(1)
   createdAt DateTime @default(now())
 
-  @@unique([userId, productId])
+  @@unique([userId, productId, variantId])
 }
 
 model WishlistItem {
@@ -233,6 +254,8 @@ model OrderItem {
   image     String // snapshot
   price     Int // unit price snapshot in paise
   quantity  Int
+  variantId    String  @default("") // "" = no variant
+  variantLabel String? // snapshot at order time ("XL", "Black", …)
 
   returnItems ReturnItem[]
 }
@@ -273,6 +296,7 @@ model ReturnItem {
   orderItem  OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
   quantity   Int // units returned for this line
   amount     Int // paise refunded for this line (price * quantity)
+  variantId  String        @default("") // restock routing: which variant to increment
 
   @@index([returnId])
 }

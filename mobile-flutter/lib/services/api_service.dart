@@ -8,11 +8,13 @@ import 'package:intl/intl.dart';
 import '../config.dart';
 import '../models/address.dart';
 import '../models/api_results.dart';
+import '../models/app_notification.dart';
 import '../models/app_settings.dart';
 import '../models/cart_item.dart';
 import '../models/category.dart';
 import '../models/order.dart';
 import '../models/product.dart';
+import '../models/return_request.dart';
 import '../models/review.dart';
 import '../models/user.dart';
 
@@ -230,6 +232,40 @@ class ApiService {
     );
   }
 
+  /// Search autocomplete (GET /api/products/suggest?q=). Requires at least
+  /// two characters; shorter queries return empty lists server-side.
+  Future<ProductSuggestResult> suggestProducts(String query) async {
+    final data = await _request('GET', '/products/suggest', query: {
+      'q': query,
+    });
+    return ProductSuggestResult(
+      products: _list(data['products'], SuggestedProduct.fromJson),
+      categories: _list(data['categories'], Category.fromJson),
+    );
+  }
+
+  /// Back-in-stock alert subscription state for a product (auth-gated).
+  /// [slugOrId] accepts either the product slug or its id.
+  Future<bool> fetchStockAlertSubscribed(String slugOrId) async =>
+      ((await _request('GET', '/products/$slugOrId/stock-alert'))[
+              'subscribed'] ??
+          false) ==
+      true;
+
+  /// Subscribes (or re-arms) the back-in-stock alert for a product.
+  Future<bool> subscribeStockAlert(String slugOrId) async =>
+      ((await _request('POST', '/products/$slugOrId/stock-alert'))[
+              'subscribed'] ??
+          false) ==
+      true;
+
+  /// Removes the back-in-stock alert for a product (idempotent).
+  Future<bool> unsubscribeStockAlert(String slugOrId) async =>
+      ((await _request('DELETE', '/products/$slugOrId/stock-alert'))[
+              'subscribed'] ??
+          false) ==
+      true;
+
   Future<List<Review>> fetchReviews(String productId) async => _list(
       (await _request('GET', '/reviews', query: {'productId': productId}))
           ['reviews'],
@@ -254,13 +290,20 @@ class ApiService {
   Future<List<CartItem>> fetchCart() async =>
       _list((await _request('GET', '/cart'))['items'], CartItem.fromJson);
 
+  /// Adds a product to the cart. [variantId] selects a specific variant when
+  /// the product offers them; omit it for simple products.
   Future<List<CartItem>> addToCart({
     required String productId,
     int quantity = 1,
+    String? variantId,
   }) async =>
       _list(
-          (await _request('POST', '/cart',
-              body: {'productId': productId, 'quantity': quantity}))['items'],
+          (await _request('POST', '/cart', body: {
+            'productId': productId,
+            'quantity': quantity,
+            if (variantId != null && variantId.isNotEmpty)
+              'variantId': variantId,
+          }))['items'],
           CartItem.fromJson);
 
   Future<List<CartItem>> updateCartItem({
@@ -338,6 +381,77 @@ class ApiService {
   Future<List<Order>> fetchOrders() async =>
       _list((await _request('GET', '/orders'))['orders'], Order.fromJson);
 
+  /// Single own order by id or order number (includes items + events).
+  Future<Order> fetchOrder(String idOrNumber) async =>
+      Order.fromJson(_sub(await _request('GET', '/orders/$idOrNumber'), 'order'));
+
+  /// Confirms a completed native Razorpay checkout server-side. Field names
+  /// must match POST /api/payments/razorpay/verify exactly.
+  Future<void> verifyRazorpayPayment({
+    required String razorpayOrderId,
+    required String razorpayPaymentId,
+    required String razorpaySignature,
+  }) async {
+    await _request('POST', '/payments/razorpay/verify', body: {
+      'razorpay_order_id': razorpayOrderId,
+      'razorpay_payment_id': razorpayPaymentId,
+      'razorpay_signature': razorpaySignature,
+    });
+  }
+
+  // ---------------------------------------------------------------- returns
+
+  Future<List<ReturnRequest>> fetchReturns() async => _list(
+      (await _request('GET', '/returns'))['returns'], ReturnRequest.fromJson);
+
+  /// Requests a return for a DELIVERED order. [items] picks the order items
+  /// and how many units of each are returned; the refund amount is recomputed
+  /// server-side from the order's line prices.
+  Future<ReturnRequest> createReturn({
+    required String orderId,
+    required String reason,
+    String? comment,
+    required List<ReturnLineInput> items,
+  }) async {
+    final data = await _request('POST', '/returns', body: {
+      'orderId': orderId,
+      'reason': reason,
+      if (comment != null && comment.isNotEmpty) 'comment': comment,
+      'items': [
+        for (final item in items)
+          {'orderItemId': item.orderItemId, 'quantity': item.quantity},
+      ],
+    });
+    return ReturnRequest.fromJson(_sub(data, 'return'));
+  }
+
+  /// Cancels a return request while it is still REQUESTED.
+  Future<ReturnRequest> cancelReturn(String id) async {
+    final data = await _request('PATCH', '/returns/$id',
+        body: {'action': 'cancel'});
+    return ReturnRequest.fromJson(_sub(data, 'return'));
+  }
+
+  // ---------------------------------------------------------- notifications
+
+  Future<NotificationsResult> fetchNotifications() async {
+    final data = await _request('GET', '/notifications');
+    return NotificationsResult(
+      notifications:
+          _list(data['notifications'], AppNotification.fromJson),
+      unread: _asInt(data['unread']),
+    );
+  }
+
+  /// Marks one notification as read; returns the new unread count.
+  Future<int> markNotificationRead(String id) async => _asInt(
+      (await _request('PATCH', '/notifications', body: {'id': id}))['unread']);
+
+  /// Marks every notification as read; returns the new unread count.
+  Future<int> markAllNotificationsRead() async => _asInt(
+      (await _request('PATCH', '/notifications', body: {'all': true}))[
+          'unread']);
+
   Future<PlaceOrderResult> placeOrder({
     required String addressId,
     required String paymentMethod,
@@ -362,4 +476,12 @@ class ApiService {
     final order = data['order'];
     return order is Map ? Order.fromJson(order.cast<String, dynamic>()) : null;
   }
+}
+
+/// One picked line of a return request being submitted.
+class ReturnLineInput {
+  const ReturnLineInput({required this.orderItemId, required this.quantity});
+
+  final String orderItemId;
+  final int quantity;
 }

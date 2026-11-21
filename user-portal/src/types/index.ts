@@ -22,6 +22,16 @@ export type Category = {
   productCount?: number;
 };
 
+export type ProductVariant = {
+  id: string;
+  label: string;
+  groupName: string | null;
+  sku: string | null;
+  priceDelta: number;
+  stock: number;
+  position: number;
+};
+
 export type Product = {
   id: string;
   name: string;
@@ -44,6 +54,8 @@ export type Product = {
   soldCount: number;
   createdAt: string;
   category: Pick<Category, "id" | "name" | "slug">;
+  /** ACTIVE variants (ordered by position) — present on the product detail API. */
+  variants?: ProductVariant[];
 };
 
 export type Review = {
@@ -59,6 +71,12 @@ export type Review = {
 export type CartItem = {
   id: string;
   quantity: number;
+  /** "" = no variant line */
+  variantId: string;
+  /** variant.label at add time (or the live label when it still exists) */
+  variantLabel: string | null;
+  /** product.price + variant.priceDelta (== product.price when no variant) */
+  unitPrice: number;
   product: Product;
 };
 
@@ -82,6 +100,8 @@ export type OrderItem = {
   price: number;
   quantity: number;
   productId: string;
+  variantId: string;
+  variantLabel: string | null;
 };
 
 export type OrderEvent = {

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/product.dart';
+import '../models/product_variant.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/catalog_provider.dart';
+import '../providers/recently_viewed_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/api_service.dart';
 import '../utils.dart';
@@ -14,10 +16,13 @@ import '../widgets/product_images_carousel.dart';
 import '../widgets/product_info_header.dart';
 import '../widgets/related_products.dart';
 import '../widgets/reviews_section.dart';
+import '../widgets/stock_alert_section.dart';
+import '../widgets/variant_selector.dart';
 import 'checkout_page.dart';
 
-/// Product detail: image carousel, pricing, quantity, add-to-cart / buy-now,
-/// wishlist toggle, description, reviews and related products.
+/// Product detail: image carousel, pricing, variant selector, quantity,
+/// add-to-cart / buy-now, wishlist toggle, description, reviews, related
+/// products and a back-in-stock alert when sold out.
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({super.key, required this.slug});
 
@@ -35,6 +40,21 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   int _quantity = 1;
   bool _wishlisted = false;
   bool _wishlistBusy = false;
+  String? _selectedVariantId;
+
+  ProductVariant? get _selectedVariant =>
+      _product?.variantById(_selectedVariantId);
+
+  /// True when at least one option can be purchased (any variant in stock, or
+  /// plain product stock). Drives the actions bar / out-of-stock notice.
+  bool get _hasPurchaseOption {
+    final product = _product;
+    if (product == null) return false;
+    if (product.hasVariants) {
+      return product.variants.any((variant) => variant.inStock);
+    }
+    return product.inStock;
+  }
 
   @override
   void initState() {
@@ -46,6 +66,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _selectedVariantId = null;
+      _quantity = 1;
     });
     try {
       final result =
@@ -56,6 +78,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         _related = result.related;
         _loading = false;
       });
+      // Record the visit for the "Recently viewed" shelf on the home tab.
+      context.read<RecentlyViewedProvider>().add(result.product);
       _syncWishlistState(result.product.id);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -97,8 +121,18 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   Future<void> _addToCart({required bool buyNow}) async {
     final product = _product;
     if (product == null) return;
+    // Variant products require a selection before ordering.
+    if (product.hasVariants && _selectedVariant == null) {
+      showSnack(
+          context, 'Please select ${_variantGroupLabel(product)} first');
+      return;
+    }
     try {
-      await context.read<CartProvider>().add(product.id, quantity: _quantity);
+      await context.read<CartProvider>().add(
+            product.id,
+            quantity: _quantity,
+            variantId: _selectedVariant?.id,
+          );
       if (!mounted) return;
       if (buyNow) {
         Navigator.of(context).push(
@@ -110,6 +144,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     } on ApiException catch (e) {
       if (mounted) showSnack(context, e.message);
     }
+  }
+
+  String _variantGroupLabel(Product product) {
+    final group = product.variants.first.groupName.trim();
+    return group.isEmpty ? 'an option' : group.toLowerCase();
   }
 
   @override
@@ -147,7 +186,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   onAction: _load,
                 )
               : _buildBody(product!),
-      bottomNavigationBar: (product != null && product.inStock)
+      bottomNavigationBar: (product != null && _hasPurchaseOption)
           ? ProductActionsBar(
               onAddToCart: () => _addToCart(buyNow: false),
               onBuyNow: () => _addToCart(buyNow: true),
@@ -158,15 +197,26 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
   Widget _buildBody(Product product) {
     final theme = Theme.of(context);
+    final selectedVariant = _selectedVariant;
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
       children: [
         ProductImagesCarousel(images: product.images),
         ProductInfoHeader(
           product: product,
+          variant: selectedVariant,
           quantity: _quantity,
           onQuantityChanged: (value) => setState(() => _quantity = value),
         ),
+        if (product.hasVariants)
+          VariantSelector(
+            variants: product.variants,
+            selectedId: _selectedVariantId,
+            onSelected: (variantId) => setState(() {
+              _selectedVariantId = variantId;
+              _quantity = 1;
+            }),
+          ),
         const Divider(height: 32),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -185,7 +235,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
           ),
         ),
-        if (!product.inStock)
+        if (!_hasPurchaseOption) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Container(
@@ -200,7 +250,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'This product is currently out of stock. Check back later.',
+                      product.hasVariants
+                          ? 'All options of this product are currently out of '
+                              'stock. Check back later.'
+                          : 'This product is currently out of stock. Check '
+                              'back later.',
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
@@ -208,6 +262,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               ),
             ),
           ),
+          StockAlertSection(slugOrId: widget.slug),
+        ],
         ReviewsSection(productId: product.id),
         RelatedProducts(products: _related),
         const SizedBox(height: 80),

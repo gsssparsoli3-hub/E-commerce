@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { json, badRequest, forbidden, serverError, slugify } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
 import { serializeProduct, productInclude } from "@/lib/serializers";
+import { normalizeVariants, syncVariants, type VariantInput } from "./variants";
 
 type LowStockRow = {
   id: string;
@@ -124,32 +125,49 @@ export async function POST(req: NextRequest) {
     // Low-stock alert threshold: int >= 0, defaults to 5 when absent/invalid.
     const threshold = Math.round(Number(body.lowStockThreshold));
 
-    const product = await db.product.create({
-      data: {
-        name,
-        slug,
-        sku,
-        description: String(body.description ?? "").trim(),
-        price: Math.round(price),
-        mrp: Math.round(Number(body.mrp) || price),
-        stock: Math.max(0, Number(body.stock) || 0),
-        lowStockThreshold:
-          body.lowStockThreshold !== undefined && Number.isFinite(threshold)
-            ? Math.max(0, threshold)
-            : 5,
-        categoryId: String(body.categoryId),
-        images: JSON.stringify(images),
-        tags: JSON.stringify(Array.isArray(body.tags) ? body.tags : []),
-        brand: body.brand ? String(body.brand).trim() : null,
-        warranty: body.warranty ? String(body.warranty).trim() : null,
-        highlights: JSON.stringify(Array.isArray(body.highlights) ? body.highlights.filter((h: unknown) => typeof h === "string" && String(h).trim()) : []),
-        specifications: JSON.stringify(body.specifications && typeof body.specifications === "object" ? body.specifications : {}),
-        featured: body.featured === true,
-        status: ["ACTIVE", "DRAFT", "ARCHIVED"].includes(body.status) ? body.status : "ACTIVE",
-      },
-      include: productInclude,
+    // Optional variants (size / color / storage…) — stock is derived from them
+    let variants: VariantInput[] | null = null;
+    if (body.variants !== undefined) {
+      const normalized = normalizeVariants(body.variants);
+      if ("error" in normalized) return badRequest(normalized.error);
+      variants = normalized.variants;
+    }
+
+    const product = await db.$transaction(async (tx) => {
+      const created = await tx.product.create({
+        data: {
+          name,
+          slug,
+          sku,
+          description: String(body.description ?? "").trim(),
+          price: Math.round(price),
+          mrp: Math.round(Number(body.mrp) || price),
+          stock: Math.max(0, Number(body.stock) || 0),
+          lowStockThreshold:
+            body.lowStockThreshold !== undefined && Number.isFinite(threshold)
+              ? Math.max(0, threshold)
+              : 5,
+          categoryId: String(body.categoryId),
+          images: JSON.stringify(images),
+          tags: JSON.stringify(Array.isArray(body.tags) ? body.tags : []),
+          brand: body.brand ? String(body.brand).trim() : null,
+          warranty: body.warranty ? String(body.warranty).trim() : null,
+          highlights: JSON.stringify(Array.isArray(body.highlights) ? body.highlights.filter((h: unknown) => typeof h === "string" && String(h).trim()) : []),
+          specifications: JSON.stringify(body.specifications && typeof body.specifications === "object" ? body.specifications : {}),
+          featured: body.featured === true,
+          status: ["ACTIVE", "DRAFT", "ARCHIVED"].includes(body.status) ? body.status : "ACTIVE",
+        },
+      });
+      if (variants && variants.length > 0) {
+        const aggregate = await syncVariants(tx, created.id, variants);
+        const activeCount = variants.filter((v) => v.active).length;
+        if (activeCount > 0) {
+          return tx.product.update({ where: { id: created.id }, data: { stock: aggregate }, include: productInclude });
+        }
+      }
+      return tx.product.findUnique({ where: { id: created.id }, include: productInclude });
     });
-    return json({ product: serializeProduct(product) });
+    return json({ product: serializeProduct(product!) });
   } catch (error) {
     return serverError(error);
   }

@@ -30,7 +30,7 @@ export const RETURN_STATUSES = [
 export const NON_BLOCKING_RETURN_STATUSES = ["CANCELLED", "REJECTED"] as const;
 
 export const returnInclude = {
-  items: { include: { orderItem: { select: { name: true, image: true, price: true, quantity: true } } } },
+  items: { include: { orderItem: { select: { name: true, image: true, price: true, quantity: true, variantLabel: true } } } },
   order: { select: { id: true, orderNumber: true } },
   events: { orderBy: { createdAt: "asc" as const } },
 } satisfies Prisma.ReturnRequestInclude;
@@ -55,7 +55,8 @@ type SerializableReturn = {
     orderItemId: string;
     quantity: number;
     amount: number;
-    orderItem: { name: string; image: string; price: number; quantity: number };
+    variantId: string;
+    orderItem: { name: string; image: string; price: number; quantity: number; variantLabel: string | null };
   }[];
   events: { id: string; status: string; note: string | null; createdBy: string | null; createdAt: Date }[];
 };
