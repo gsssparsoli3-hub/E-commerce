@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { Facebook, Instagram, Mail, MapPin, Phone, Twitter, Youtube } from "lucide-react";
 import { useSettingsStore } from "@/stores/settings";
 import { useRouterStore } from "@/stores/router";
@@ -33,7 +34,7 @@ export function Footer() {
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             {settings?.logoUrl ? (
-              <img src={settings.logoUrl} alt="" className="h-9 w-9 rounded-lg object-contain" />
+              <Image src={settings.logoUrl} alt="" width={36} height={36} className="h-9 w-9 rounded-lg object-contain" />
             ) : (
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-black text-primary-foreground">
                 {(settings?.siteName ?? "S").charAt(0)}

@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2, CreditCard, Loader2 } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -38,7 +39,9 @@ export function OrderSummary({
         <div className="max-h-64 space-y-3 overflow-y-auto pr-1">
           {items.map((item) => (
             <div key={item.id} className="flex gap-3">
-              <img src={item.product.images[0]} alt="" className="h-12 w-12 rounded-md object-cover" />
+              <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md">
+                <Image src={item.product.images[0]} alt="" fill sizes="48px" className="object-cover" />
+              </div>
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-1 text-sm font-medium">{item.product.name}</p>
                 {item.variantLabel && (

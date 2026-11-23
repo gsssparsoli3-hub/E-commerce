@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import {
   BadgeCheck, Banknote, BellRing, ChevronDown, ChevronUp, Heart, Link2, Loader2, MapPin,
   Package, RefreshCcw, ShieldCheck, ShoppingCart, Star, TriangleAlert, Truck, Zap,
@@ -590,7 +591,7 @@ function FBTThumb({ name, image, price, onClick }: { name: string; image: string
     <button type="button" onClick={onClick} className="flex w-32 flex-col items-center gap-1.5 text-center">
       <div className="relative h-20 w-20 overflow-hidden rounded-lg border bg-muted">
         {image && (
-          <img src={image} alt={name} className="h-full w-full object-cover" />
+          <Image src={image} alt={name} fill sizes="80px" className="object-cover" />
         )}
       </div>
       <span className="line-clamp-1 text-[11px] font-medium">{name}</span>

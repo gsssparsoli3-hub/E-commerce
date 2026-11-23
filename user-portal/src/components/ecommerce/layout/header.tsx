@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Bell, BellRing, ChevronDown, Heart, LayoutDashboard, LogOut, MapPin, Megaphone, Menu,
   Package, RotateCcw, Search, ShoppingCart, User, X,
@@ -83,7 +84,7 @@ export function Header() {
           {/* Logo */}
           <Link href="#/" className="flex items-center gap-2" aria-label={`${settings?.siteName ?? "Store"} home`}>
             {settings?.logoUrl ? (
-              <img src={settings.logoUrl} alt="" className="h-8 w-8 rounded-lg object-contain" />
+              <Image src={settings.logoUrl} alt="" width={32} height={32} className="h-8 w-8 rounded-lg object-contain" />
             ) : (
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-black text-primary-foreground">
                 {(settings?.siteName ?? "S").charAt(0)}

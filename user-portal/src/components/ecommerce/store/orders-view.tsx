@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { ChevronDown, Download, ExternalLink, Loader2, Package, RotateCcw, Truck, Undo2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -362,7 +363,9 @@ export function OrdersView() {
                     <div className="space-y-2.5">
                       {order.items.map((item) => (
                         <div key={item.id} className="flex items-center gap-3">
-                          <img src={item.image} alt="" className="h-12 w-12 rounded-md object-cover" />
+                          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md">
+                            <Image src={item.image} alt="" fill sizes="48px" className="object-cover" />
+                          </div>
                           <div className="min-w-0 flex-1">
                             <p className="line-clamp-1 text-sm font-medium">{item.name}</p>
                             {item.variantLabel && (
@@ -481,7 +484,9 @@ export function OrdersView() {
                         <div className="mt-3 space-y-2">
                           {orderReturn.items.map((it) => (
                             <div key={it.id} className="flex items-center gap-2.5">
-                              <img src={it.orderItem.image} alt="" className="h-9 w-9 rounded-md object-cover" />
+                              <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-md">
+                                <Image src={it.orderItem.image} alt="" fill sizes="36px" className="object-cover" />
+                              </div>
                               <div className="min-w-0 flex-1">
                                 <p className="line-clamp-1 text-xs font-medium">{it.orderItem.name}</p>
                                 {it.orderItem.variantLabel && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { CheckCircle2, ExternalLink, Loader2, MapPin, PackageCheck, PackageSearch, RefreshCw, Truck, Undo2, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -320,7 +321,9 @@ export function TrackView() {
             <div className="space-y-2.5">
               {order.items.map((item, i) => (
                 <div key={i} className="flex items-center gap-3">
-                  <img src={item.image} alt="" className="h-12 w-12 rounded-md object-cover" />
+                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md">
+                    <Image src={item.image} alt="" fill sizes="48px" className="object-cover" />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-1 text-sm font-medium">{item.name}</p>
                     {item.variantLabel && (

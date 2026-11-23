@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRouterStore } from "@/stores/router";
@@ -46,11 +47,14 @@ export function HeroCarousel({ banners }: { banners: Banner[] }) {
         {banners.map((banner, i) => (
           <div key={banner.id} className="relative min-w-full">
             <div className="relative aspect-[21/9] w-full sm:aspect-[21/8] lg:aspect-[21/7]">
-              <img
+              <Image
                 src={banner.image}
                 alt={banner.title}
-                className="absolute inset-0 h-full w-full object-cover"
-                loading={i === 0 ? "eager" : "lazy"}
+                fill
+                sizes="100vw"
+                className="object-cover"
+                priority={i === 0}
+                quality={80}
               />
               <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/10" />
               <div className="relative z-10 flex h-full max-w-xl flex-col justify-center gap-2 p-6 text-white sm:gap-3 sm:p-12">

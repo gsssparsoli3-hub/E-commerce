@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { ArrowRight, ShoppingCart, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -86,10 +87,10 @@ export function CartView() {
                 <CardContent className="flex gap-4 p-3 sm:p-4">
                   <button
                     onClick={() => navigate(`/product/${item.product.slug}`)}
-                    className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-muted sm:h-24 sm:w-24"
+                    className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-muted sm:h-24 sm:w-24"
                     aria-label={`View ${item.product.name}`}
                   >
-                    <img src={item.product.images[0]} alt={item.product.name} className="h-full w-full object-cover" />
+                    <Image src={item.product.images[0]} alt={item.product.name} fill sizes="96px" className="object-cover" />
                   </button>
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
                     <div>
