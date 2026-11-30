@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, notFound, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId } from "@/lib/api-helpers";
 import { requireUser } from "@/lib/auth";
 import { returnInclude, serializeReturn } from "../serialize";
 
@@ -14,6 +14,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (!user) return unauthorized();
 
     const { id } = await params;
+    if (!id || !isValidId(id)) return badRequest("Invalid return id");
     const body = await req.json().catch(() => ({}));
     if (body.action !== "cancel") return badRequest("Unsupported action");
 

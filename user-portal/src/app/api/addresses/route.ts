@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, notFound, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId, tooManyRequests } from "@/lib/api-helpers";
 import { getSessionUser } from "@/lib/auth";
-import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 
 function validateAddress(body: Record<string, unknown>) {
   const fields = ["fullName", "phone", "line1", "city", "state", "pincode"] as const;
@@ -11,6 +11,12 @@ function validateAddress(body: Record<string, unknown>) {
   }
   if (!/^\d{6}$/.test(String(body.pincode))) return "Enter a valid 6-digit pincode";
   if (!/^\+?[\d\s-]{10,15}$/.test(String(body.phone))) return "Enter a valid phone number";
+  // Length caps on free-text fields (defense against oversized payloads)
+  if (String(body.fullName).trim().length > 100) return "Full name is too long";
+  if (String(body.line1).trim().length > 200) return "Address line 1 is too long";
+  if (body.line2 && String(body.line2).trim().length > 200) return "Address line 2 is too long";
+  if (String(body.city).trim().length > 100) return "City is too long";
+  if (String(body.state).trim().length > 100) return "State is too long";
   return null;
 }
 
@@ -31,8 +37,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    if (!rateLimit(clientKey(req, "addresses"), 20, 60_000)) {
-      return badRequest("Too many requests. Please wait a minute and try again.");
+    const rl = checkRateLimit(clientKey(req, "addresses"), 20, 60_000);
+    if (!rl.ok) {
+      return tooManyRequests("Too many requests. Please wait a minute and try again.", rl.retryAfterSec);
     }
 
     const user = await getSessionUser(req);
@@ -71,15 +78,17 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    if (!rateLimit(clientKey(req, "addresses"), 20, 60_000)) {
-      return badRequest("Too many requests. Please wait a minute and try again.");
+    const rl = checkRateLimit(clientKey(req, "addresses"), 20, 60_000);
+    if (!rl.ok) {
+      return tooManyRequests("Too many requests. Please wait a minute and try again.", rl.retryAfterSec);
     }
 
     const user = await getSessionUser(req);
     if (!user) return unauthorized();
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const id = String(body.id ?? "");
+    if (!id || !isValidId(id)) return badRequest("id is required");
     const existing = await db.address.findUnique({ where: { id } });
     if (!existing || existing.userId !== user.id) return notFound("Address not found");
 
@@ -115,7 +124,7 @@ export async function DELETE(req: NextRequest) {
     if (!user) return unauthorized();
 
     const id = req.nextUrl.searchParams.get("id");
-    if (!id) return badRequest("id is required");
+    if (!id || !isValidId(id)) return badRequest("id is required");
 
     const existing = await db.address.findUnique({ where: { id } });
     if (!existing || existing.userId !== user.id) return notFound("Address not found");

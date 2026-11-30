@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, badRequest, forbidden, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 
 // GET /api/admin/coupons
 export async function GET(req: NextRequest) {
@@ -52,6 +53,10 @@ export async function POST(req: NextRequest) {
         status: body.status === "DISABLED" ? "DISABLED" : "ACTIVE",
       },
     });
+    void logAdmin(
+      admin, "coupon.create", "Coupon", coupon.id,
+      `Created coupon ${coupon.code} — ${coupon.type === "PERCENT" ? `${coupon.value}% off` : `${coupon.value / 100} off`}`
+    );
     return json({ coupon: { ...coupon, expiresAt: coupon.expiresAt?.toISOString() ?? null } });
   } catch (error) {
     return serverError(error);

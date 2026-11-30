@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId } from "@/lib/api-helpers";
 import { requireUser } from "@/lib/auth";
 
 // GET /api/notifications — my notifications + unread count
@@ -50,11 +50,14 @@ export async function PATCH(req: NextRequest) {
         data: { read: true },
       });
     } else if (typeof body.id === "string" && body.id) {
-      // updateMany with userId in the filter enforces ownership (no leaking other users' rows)
-      await db.notification.updateMany({
+      if (!isValidId(body.id)) return badRequest("Invalid notification id");
+      // updateMany with userId in the filter enforces ownership — a foreign or
+      // unknown id matches 0 rows and gets a 404 (never a silent success).
+      const updated = await db.notification.updateMany({
         where: { id: body.id, userId: user.id },
         data: { read: true },
       });
+      if (updated.count === 0) return notFound("Notification not found");
     } else {
       return badRequest("Provide a notification id or all: true");
     }

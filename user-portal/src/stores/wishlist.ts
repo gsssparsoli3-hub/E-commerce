@@ -13,6 +13,7 @@ type WishlistState = {
   has: (productId: string) => boolean;
   refresh: () => Promise<void>;
   toggle: (productId: string) => Promise<void>;
+  remove: (productId: string) => Promise<void>;
 };
 
 export const useWishlistStore = create<WishlistState>((set, get) => ({
@@ -53,6 +54,18 @@ export const useWishlistStore = create<WishlistState>((set, get) => ({
     } catch (error) {
       get().refresh();
       toast.error(error instanceof Error ? error.message : "Could not update wishlist");
+    }
+  },
+
+  /** Silent removal (no success toast) — used by "move to cart" flows that toast themselves. */
+  remove: async (productId) => {
+    try {
+      // POST /api/wishlist toggles — for a wishlisted product this removes it.
+      await api("/wishlist", { method: "POST", body: JSON.stringify({ productId }) });
+      await get().refresh();
+    } catch (error) {
+      get().refresh();
+      toast.error(error instanceof Error ? error.message : "Could not remove from wishlist");
     }
   },
 }));

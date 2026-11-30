@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { json, badRequest, serverError, isEmail, unauthorized } from "@/lib/api-helpers";
 import { signToken, setAuthCookie } from "@/lib/auth";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { logAdmin } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,6 +32,10 @@ export async function POST(req: NextRequest) {
     };
     const token = await signToken({ sub: user.id, role: user.role });
     await setAuthCookie(token);
+    // Audit admin sign-ins (fire-and-forget — a logging failure never blocks login)
+    if (user.role === "ADMIN") {
+      void logAdmin(user, "admin.login", "User", user.id, `Admin ${user.email} signed in to the console`);
+    }
     return json({ user: safeUser, token }); // token returned for mobile clients
   } catch (error) {
     return serverError(error);

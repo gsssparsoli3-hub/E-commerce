@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, notFound, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId } from "@/lib/api-helpers";
 import { requireUser } from "@/lib/auth";
 import { notifyUser } from "@/lib/notifications";
 import { sendEmail, emailButton } from "@/lib/email";
@@ -41,13 +41,13 @@ export async function POST(req: NextRequest) {
     const user = await requireUser(req);
     if (!user) return unauthorized("Sign in to request a return");
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const orderId = String(body.orderId ?? "");
     const reason = String(body.reason ?? "");
     const comment = body.comment ? String(body.comment).slice(0, 500) : null;
     const rawItems: unknown[] = Array.isArray(body.items) ? body.items : [];
 
-    if (!orderId) return badRequest("Missing order");
+    if (!orderId || !isValidId(orderId)) return badRequest("Missing order");
     if (!(RETURN_REASONS as readonly string[]).includes(reason)) return badRequest("Please select a valid return reason");
 
     // ---- Order eligibility ----

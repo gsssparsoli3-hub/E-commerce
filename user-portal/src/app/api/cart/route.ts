@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, notFound, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId, tooManyRequests } from "@/lib/api-helpers";
 import { getSessionUser } from "@/lib/auth";
-import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { serializeProduct, productInclude } from "@/lib/serializers";
 
 const activeVariantInclude = {
@@ -50,8 +50,9 @@ export async function GET(req: NextRequest) {
 // product has active variants ("Please select an option" otherwise).
 export async function POST(req: NextRequest) {
   try {
-    if (!rateLimit(clientKey(req, "cart"), 60, 60_000)) {
-      return badRequest("Too many requests. Please slow down and try again shortly.");
+    const rl = checkRateLimit(clientKey(req, "cart"), 60, 60_000);
+    if (!rl.ok) {
+      return tooManyRequests("Too many requests. Please slow down and try again shortly.", rl.retryAfterSec);
     }
 
     const user = await getSessionUser(req);
@@ -97,29 +98,31 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// PUT /api/cart — set quantity
+// PUT /api/cart — set quantity (0 or negative removes the line; integer only)
 export async function PUT(req: NextRequest) {
   try {
     const user = await getSessionUser(req);
     if (!user) return unauthorized();
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const itemId = String(body.itemId ?? "");
     const quantity = Number(body.quantity);
+
+    if (!itemId || !isValidId(itemId)) return badRequest("itemId is required");
+    if (!Number.isInteger(quantity)) return badRequest("Quantity must be a whole number");
 
     const item = await db.cartItem.findUnique({
       where: { id: itemId },
       include: { product: { include: activeVariantInclude } },
     });
     if (!item || item.userId !== user.id) return notFound("Cart item not found");
-
-    // Max quantity follows the line's variant stock when present
     const variant = item.variantId ? item.product.variants.find((v) => v.id === item.variantId) : undefined;
     const stock = variant ? variant.stock : item.product.stock;
 
     if (quantity <= 0) {
       await db.cartItem.delete({ where: { id: itemId } });
     } else {
+      // Quantity is clamped to 1..10 and to available stock
       await db.cartItem.update({
         where: { id: itemId },
         data: { quantity: Math.min(stock, Math.min(10, quantity)) },
@@ -142,9 +145,10 @@ export async function DELETE(req: NextRequest) {
       await db.cartItem.deleteMany({ where: { userId: user.id } });
     } else {
       const itemId = sp.get("itemId");
-      if (!itemId) return badRequest("itemId is required");
+      if (!itemId || !isValidId(itemId)) return badRequest("itemId is required");
       const item = await db.cartItem.findUnique({ where: { id: itemId } });
-      if (item && item.userId === user.id) await db.cartItem.delete({ where: { id: itemId } });
+      if (!item || item.userId !== user.id) return notFound("Cart item not found");
+      await db.cartItem.delete({ where: { id: itemId } });
     }
     return json({ items: await getCart(user.id) });
   } catch (error) {

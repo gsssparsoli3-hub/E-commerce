@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, notFound, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId } from "@/lib/api-helpers";
 import { getSessionUser } from "@/lib/auth";
 import { formatINR, formatDateTime } from "@/lib/format";
 
@@ -14,6 +14,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!user) return unauthorized();
 
     const { id } = await params;
+    if (!id || !isValidId(id)) return badRequest("Invalid order id");
     const order = await db.order.findFirst({
       where: { OR: [{ id }, { orderNumber: id }], userId: user.id },
       include: { items: true },

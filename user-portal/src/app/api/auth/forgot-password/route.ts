@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, serverError, isEmail } from "@/lib/api-helpers";
-import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { json, badRequest, serverError, isEmail, tooManyRequests } from "@/lib/api-helpers";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { sendEmail, emailButton } from "@/lib/email";
 
 /** Minimal HTML escaping for user-provided values interpolated into emails. */
@@ -19,14 +19,18 @@ function escapeHtml(value: string): string {
  */
 export async function POST(req: NextRequest) {
   try {
-    if (!rateLimit(clientKey(req, "forgot-password"), 5, 10 * 60_000)) {
-      return badRequest("Too many attempts. Please wait a few minutes and try again.");
+    // Keyed per-IP (not per-email): one window must cover enumeration attempts
+    // across MANY emails, so 5 tries per 10 minutes regardless of target.
+    const rl = checkRateLimit(clientKey(req, "forgot-password"), 5, 10 * 60_000);
+    if (!rl.ok) {
+      return tooManyRequests("Too many attempts. Please wait a few minutes and try again.", rl.retryAfterSec);
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const email = String(body.email ?? "").trim().toLowerCase();
 
     if (!isEmail(email)) return badRequest("Please enter a valid email address");
+    if (email.length > 254) return badRequest("Please enter a valid email address");
 
     // Mirror the login lookup — emails are stored lowercase
     const user = await db.user.findUnique({ where: { email } });

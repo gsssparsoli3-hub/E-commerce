@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, badRequest, forbidden, serverError, slugify } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 
 // GET /api/admin/categories — all categories incl. hidden
 export async function GET(req: NextRequest) {
@@ -49,6 +50,7 @@ export async function POST(req: NextRequest) {
         status: body.status === "HIDDEN" ? "HIDDEN" : "ACTIVE",
       },
     });
+    void logAdmin(admin, "category.create", "Category", category.id, `Created category "${category.name}"`);
     return json({ category });
   } catch (error) {
     return serverError(error);

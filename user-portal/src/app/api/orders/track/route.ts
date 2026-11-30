@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, notFound, serverError, isEmail } from "@/lib/api-helpers";
-import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { json, badRequest, notFound, serverError, isEmail, tooManyRequests } from "@/lib/api-helpers";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 
 /**
  * POST /api/orders/track
@@ -10,11 +10,12 @@ import { rateLimit, clientKey } from "@/lib/rate-limit";
  */
 export async function POST(req: NextRequest) {
   try {
-    if (!rateLimit(clientKey(req, "track"), 10, 60_000)) {
-      return badRequest("Too many attempts. Please wait a minute and try again.");
+    const rl = checkRateLimit(clientKey(req, "track"), 10, 60_000);
+    if (!rl.ok) {
+      return tooManyRequests("Too many attempts. Please wait a minute and try again.", rl.retryAfterSec);
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const orderNumber = String(body.orderNumber ?? "").trim().toUpperCase();
     const email = String(body.email ?? "").trim().toLowerCase();
 

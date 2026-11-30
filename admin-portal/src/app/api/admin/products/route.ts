@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { json, badRequest, forbidden, serverError, slugify } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
 import { serializeProduct, productInclude } from "@/lib/serializers";
+import { logAdmin } from "@/lib/audit";
+import { formatINR } from "@/lib/format";
 import { normalizeVariants, syncVariants, type VariantInput } from "./variants";
 
 type LowStockRow = {
@@ -167,6 +169,10 @@ export async function POST(req: NextRequest) {
       }
       return tx.product.findUnique({ where: { id: created.id }, include: productInclude });
     });
+    void logAdmin(
+      admin, "product.create", "Product", product!.id,
+      `Created "${product!.name}" (${formatINR(product!.price)})${variants?.length ? ` with ${variants.length} variants` : ""}`
+    );
     return json({ product: serializeProduct(product!) });
   } catch (error) {
     return serverError(error);

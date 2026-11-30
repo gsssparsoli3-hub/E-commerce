@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, badRequest, forbidden, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 import { serializeSettings } from "@/lib/serializers";
 
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -86,6 +87,15 @@ export async function PUT(req: NextRequest) {
       update: data,
       create: { id: "singleton", ...data },
     });
+    // Audit — never log the values of secret fields, only that they changed
+    const secretKeys = new Set(["razorpayKeySecret", "razorpayWebhookSecret", "smtpPass"]);
+    const changedKeys = Object.keys(data)
+      .map((k) => (secretKeys.has(k) ? `${k} (value hidden)` : k))
+      .join(", ");
+    void logAdmin(
+      admin, "settings.update", "Settings", "singleton",
+      `Updated store settings${changedKeys ? ` — ${changedKeys}` : ""}`
+    );
     return json({
       settings: serializeSettings(setting),
       hasRazorpayKeys: Boolean(setting.razorpayKeyId && setting.razorpayKeySecret),

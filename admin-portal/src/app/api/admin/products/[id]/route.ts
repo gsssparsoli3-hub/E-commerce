@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { json, badRequest, notFound, forbidden, serverError, slugify } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
 import { notifyMany } from "@/lib/notifications";
+import { logAdmin } from "@/lib/audit";
 import { serializeProduct, productInclude } from "@/lib/serializers";
 import { normalizeVariants, syncVariants, type VariantInput } from "../variants";
 
@@ -138,6 +139,12 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (wasOutOfStock && (body.stock !== undefined || variants !== null) && product.stock > 0) {
       await notifyBackInStock(product);
     }
+    // Audit: list the top-level fields that actually changed in this save
+    const changedFields = Object.keys(data).filter((k) => k !== "slug");
+    void logAdmin(
+      admin, "product.update", "Product", id,
+      `Updated "${existing.name}"${changedFields.length ? ` — ${changedFields.join(", ")}` : ""}${variants !== null ? `; variant set synced (${variants.length})` : ""}`
+    );
     return json({ product: serializeProduct(product) });
   } catch (error) {
     return serverError(error);
@@ -153,7 +160,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     const existing = await db.product.findUnique({
       where: { id },
-      select: { stock: true },
+      select: { name: true, stock: true },
     });
     if (!existing) return notFound("Product not found");
 
@@ -210,6 +217,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (wasOutOfStock && (body.stock !== undefined || variantStock !== null) && product.stock > 0) {
       await notifyBackInStock(product);
     }
+    // Audit: quick-toggle / restock summary
+    const patches: string[] = [];
+    if (variantStock) patches.push(`restocked ${variantStock.length} variant(s)`);
+    if (body.stock !== undefined) patches.push(`stock ${existing.stock} → ${product.stock}`);
+    if (body.featured !== undefined) patches.push(`featured ${body.featured === true}`);
+    if (body.status !== undefined) patches.push(`status ${body.status}`);
+    if (lowStockThreshold !== null && lowStockThreshold !== "invalid") patches.push(`low-stock threshold ${lowStockThreshold}`);
+    void logAdmin(
+      admin, variantStock ? "variant.restock" : "product.update", "Product", id,
+      `${variantStock ? "Restocked" : "Updated"} "${existing.name}"${patches.length ? ` — ${patches.join(", ")}` : ""}`
+    );
     return json({ product: serializeProduct(product) });
   } catch (error) {
     return serverError(error);
@@ -227,13 +245,16 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     if (inOrders > 0) {
       // Product has order history — archive instead of delete to keep order integrity
       await db.product.update({ where: { id }, data: { status: "ARCHIVED", featured: false } });
+      void logAdmin(admin, "product.archive", "Product", id, `Archived "${(await db.product.findUnique({ where: { id }, select: { name: true } }))?.name ?? id}" (has order history)`);
       return json({ ok: true, archived: true });
     }
 
+    const doomed = await db.product.findUnique({ where: { id }, select: { name: true } });
     await db.cartItem.deleteMany({ where: { productId: id } });
     await db.wishlistItem.deleteMany({ where: { productId: id } });
     await db.review.deleteMany({ where: { productId: id } });
     await db.product.delete({ where: { id } });
+    void logAdmin(admin, "product.delete", "Product", id, `Deleted "${doomed?.name ?? id}"`);
     return json({ ok: true, archived: false });
   } catch (error) {
     return serverError(error);

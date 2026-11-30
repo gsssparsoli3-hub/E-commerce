@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import {
-  BarChart3, Image, LayoutDashboard, LogOut, Menu, Package, Settings,
-  ShoppingCart, Star, Store, Tag, Undo2, Users,
+  BarChart3, Image, LayoutDashboard, LogOut, Menu, Package, ScrollText, Settings,
+  ShoppingCart, ShoppingBasket, Star, Store, Tag, Undo2, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -17,6 +17,8 @@ import { AdminCouponsView } from "./coupons-view";
 import { AdminBannersView } from "./banners-view";
 import { AdminSettingsView } from "./settings-view";
 import { AdminReviewsView } from "./reviews-view";
+import { AdminAuditLogView } from "./audit-log-view";
+import { AdminAbandonedCartsView } from "./abandoned-carts-view";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
 import { useRouterStore } from "@/stores/router";
@@ -26,12 +28,14 @@ const NAV = [
   { label: "Dashboard", to: "/admin", icon: LayoutDashboard },
   { label: "Orders", to: "/admin/orders", icon: ShoppingCart },
   { label: "Returns", to: "/admin/returns", icon: Undo2 },
+  { label: "Abandoned Carts", to: "/admin/abandoned-carts", icon: ShoppingBasket },
   { label: "Products", to: "/admin/products", icon: Package },
   { label: "Categories", to: "/admin/categories", icon: Tag },
   { label: "Banners", to: "/admin/banners", icon: Image },
   { label: "Coupons", to: "/admin/coupons", icon: BarChart3 },
   { label: "Reviews", to: "/admin/reviews", icon: Star },
   { label: "Customers", to: "/admin/users", icon: Users },
+  { label: "Audit Log", to: "/admin/audit-log", icon: ScrollText },
   { label: "Settings", to: "/admin/settings", icon: Settings },
 ];
 
@@ -146,6 +150,8 @@ function AdminRouter() {
       return <AdminOrdersView />;
     case "returns":
       return <AdminReturnsView />;
+    case "abandoned-carts":
+      return <AdminAbandonedCartsView />;
     case "products":
       return <AdminProductsView />;
     case "categories":
@@ -158,6 +164,8 @@ function AdminRouter() {
       return <AdminReviewsView />;
     case "users":
       return <AdminUsersView />;
+    case "audit-log":
+      return <AdminAuditLogView />;
     case "settings":
       return <AdminSettingsView />;
     default:

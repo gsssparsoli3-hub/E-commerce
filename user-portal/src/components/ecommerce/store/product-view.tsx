@@ -13,6 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Price } from "../shared/price";
 import { StarRating } from "../shared/star-rating";
 import { QuantityStepper } from "../shared/quantity-stepper";
+import { VariantSelector } from "../shared/variant-selector";
 import { ProductCard } from "../shared/product-card";
 import { SectionHeader } from "../shared/section-header";
 import { ProductGallery } from "./product-gallery";
@@ -149,7 +150,6 @@ export function ProductView({ slug }: { slug: string }) {
   const variants = product.variants ?? [];
   const hasVariants = variants.length > 0;
   const selectedVariant = hasVariants ? variants.find((v) => v.id === selectedVariantId) ?? null : null;
-  const variantGroupLabel = variants.find((v) => v.groupName)?.groupName ?? "Option";
   const allVariantsOutOfStock = hasVariants && variants.every((v) => v.stock === 0);
   // Selected variant drives price + stock; without a selection the aggregate is shown
   const displayPrice = selectedVariant ? product.price + selectedVariant.priceDelta : product.price;
@@ -311,41 +311,12 @@ export function ProductView({ slug }: { slug: string }) {
 
           {/* Variant selector (size / color / storage…) */}
           {hasVariants && (
-            <div className="space-y-2">
-              <p className="text-sm font-bold">
-                {variantGroupLabel}:{" "}
-                <span className={cn("font-semibold", selectedVariant ? "text-foreground" : "text-muted-foreground")}>
-                  {selectedVariant ? selectedVariant.label : "Select an option"}
-                </span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {variants.map((v) => {
-                  const selected = v.id === selectedVariantId;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      disabled={v.stock === 0}
-                      onClick={() => { setSelectedVariantId(v.id); setVariantHint(false); setQuantity(1); }}
-                      aria-pressed={selected}
-                      aria-label={`${variantGroupLabel} ${v.label}${v.stock === 0 ? " (out of stock)" : ""}`}
-                      className={cn(
-                        "min-w-11 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
-                        selected
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-input bg-background hover:border-primary/50 hover:text-foreground",
-                        v.stock === 0 && "cursor-not-allowed border-dashed text-muted-foreground line-through opacity-60 hover:border-input"
-                      )}
-                    >
-                      {v.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {variantHint && (
-                <p className="text-xs font-semibold text-destructive">Please select an option</p>
-              )}
-            </div>
+            <VariantSelector
+              variants={variants}
+              selectedVariantId={selectedVariantId}
+              onSelect={(id) => { setSelectedVariantId(id); setVariantHint(false); setQuantity(1); }}
+              hint={variantHint}
+            />
           )}
 
           {/* Pincode delivery check */}

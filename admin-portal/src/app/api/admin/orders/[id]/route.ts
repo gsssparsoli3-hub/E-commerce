@@ -6,6 +6,7 @@ import { serializeOrder } from "@/lib/serializers";
 import { ORDER_STATUSES, PAYMENT_STATUSES, formatINR } from "@/lib/format";
 import { sendEmail, emailButton } from "@/lib/email";
 import { notifyUser } from "@/lib/notifications";
+import { logAdmin } from "@/lib/audit";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -259,10 +260,34 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       }
     }
 
+    // ---- Audit log (fire-and-forget) ----
+    const { refund, details } = auditOrderBits(order, data, trackingChanged);
+    void logAdmin(
+      admin,
+      refund ? "order.refund" : "order.update",
+      "Order",
+      id,
+      `Order ${order.orderNumber}${details ? `: ${details}` : " (no effective change)"}${refund ? ` — refund of ${formatINR(order.total)} initiated` : ""}`
+    );
+
     return json({
       order: { ...serializeOrder(updated!), customer: updated!.user.name, customerEmail: updated!.user.email },
     });
   } catch (error) {
     return serverError(error);
   }
+}
+
+/** Audit summary of a PATCH — one line listing every real change on the order. */
+function auditOrderBits(
+  order: { orderNumber: string; status: string; paymentStatus: string },
+  data: Record<string, unknown>,
+  trackingChanged: boolean
+): { refund: boolean; details: string } {
+  const bits: string[] = [];
+  if (typeof data.status === "string" && data.status !== order.status) bits.push(`status ${order.status} → ${data.status}`);
+  if (typeof data.paymentStatus === "string" && data.paymentStatus !== order.paymentStatus) bits.push(`payment ${order.paymentStatus} → ${data.paymentStatus}`);
+  if (trackingChanged) bits.push("tracking info updated");
+  if (data.notes !== undefined) bits.push("admin note updated");
+  return { refund: data.paymentStatus === "REFUNDED" && order.paymentStatus !== "REFUNDED", details: bits.join("; ") };
 }

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, badRequest, notFound, forbidden, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -108,6 +109,16 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       data,
       select: { id: true, name: true, email: true, role: true, status: true },
     });
+    // Audit: one entry per semantic change (role / block status)
+    if (body.role !== undefined && data.role !== undefined && data.role !== user.role) {
+      void logAdmin(admin, "user.role_change", "User", id, `Changed role of ${updated.email}: ${user.role} → ${data.role}`);
+    }
+    if (body.status !== undefined && data.status !== undefined && data.status !== user.status) {
+      void logAdmin(
+        admin, data.status === "BLOCKED" ? "user.block" : "user.unblock", "User", id,
+        `${data.status === "BLOCKED" ? "Blocked" : "Unblocked"} ${updated.email}`
+      );
+    }
     return json({ user: updated });
   } catch (error) {
     return serverError(error);

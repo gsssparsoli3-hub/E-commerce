@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, badRequest, forbidden, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 
 // GET /api/admin/banners — all banners incl. hidden
 export async function GET(req: NextRequest) {
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
         status: body.status === "HIDDEN" ? "HIDDEN" : "ACTIVE",
       },
     });
+    void logAdmin(admin, "banner.create", "Banner", banner.id, `Created banner "${banner.title}" (${banner.position})`);
     return json({ banner });
   } catch (error) {
     return serverError(error);

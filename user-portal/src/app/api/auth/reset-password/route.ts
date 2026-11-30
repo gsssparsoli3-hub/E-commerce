@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
-import { json, badRequest, serverError } from "@/lib/api-helpers";
-import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { json, badRequest, serverError, tooManyRequests } from "@/lib/api-helpers";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 
 const INVALID_LINK = "This reset link is invalid or has expired. Please request a new one.";
 
@@ -13,11 +13,12 @@ const INVALID_LINK = "This reset link is invalid or has expired. Please request 
  */
 export async function POST(req: NextRequest) {
   try {
-    if (!rateLimit(clientKey(req, "reset-password"), 10, 10 * 60_000)) {
-      return badRequest("Too many attempts. Please wait a few minutes and try again.");
+    const rl = checkRateLimit(clientKey(req, "reset-password"), 10, 10 * 60_000);
+    if (!rl.ok) {
+      return tooManyRequests("Too many attempts. Please wait a few minutes and try again.", rl.retryAfterSec);
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const token = String(body.token ?? "").trim();
     const password = String(body.password ?? "");
 

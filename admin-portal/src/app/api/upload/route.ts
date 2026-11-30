@@ -3,6 +3,7 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { json, badRequest, forbidden, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"];
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
 
     try {
       const url = (await supabaseUpload(file, filename)) ?? (await localUpload(file, filename));
+      void logAdmin(admin, "media.upload", "Media", filename, `Uploaded image ${filename} (${file.type}, ${Math.round(file.size / 1024)} KB)`);
       return json({ url });
     } catch (uploadError) {
       return badRequest(uploadError instanceof Error ? uploadError.message : "Upload failed");

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, notFound, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId } from "@/lib/api-helpers";
 import { getSessionUser } from "@/lib/auth";
 import { serializeProduct, productInclude } from "@/lib/serializers";
 
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const productId = String(body.productId ?? "");
-    if (!productId) return badRequest("productId is required");
+    if (!productId || !isValidId(productId)) return badRequest("productId is required");
 
     const product = await db.product.findUnique({ where: { id: productId } });
     if (!product) return notFound("Product not found");

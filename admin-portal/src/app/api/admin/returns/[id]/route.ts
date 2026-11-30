@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { json, badRequest, notFound, forbidden, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
 import { notifyUser } from "@/lib/notifications";
+import { logAdmin } from "@/lib/audit";
 import { sendEmail, emailButton } from "@/lib/email";
 import { formatINR, formatDate } from "@/lib/format";
 import { adminReturnInclude, serializeAdminReturn } from "../serialize";
@@ -212,6 +213,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         `,
       }).catch(() => null);
     }
+
+    // ---- Audit (fire-and-forget) ----
+    void logAdmin(
+      admin,
+      action === "refund" ? "return.refund" : "return.update",
+      "Return",
+      ret.id,
+      `Return for order ${orderNumber}: ${eventNote}${action === "refund" ? ` (refund of ${refundAmount})` : ""}`
+    );
 
     return json({ return: serializeAdminReturn(updated) });
   } catch (error) {

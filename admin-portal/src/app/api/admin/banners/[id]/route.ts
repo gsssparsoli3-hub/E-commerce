@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, notFound, forbidden, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -27,6 +28,10 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (body.status !== undefined && ["ACTIVE", "HIDDEN"].includes(body.status)) data.status = body.status;
 
     const banner = await db.banner.update({ where: { id }, data });
+    void logAdmin(
+      admin, "banner.update", "Banner", id,
+      `Updated "${banner.title}"${Object.keys(data).length ? ` — ${Object.keys(data).join(", ")}` : ""}`
+    );
     return json({ banner });
   } catch (error) {
     return serverError(error);
@@ -39,7 +44,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const admin = await requireAdmin(req);
     if (!admin) return forbidden();
     const { id } = await params;
+    const doomed = await db.banner.findUnique({ where: { id }, select: { title: true } });
     await db.banner.delete({ where: { id } });
+    void logAdmin(admin, "banner.delete", "Banner", id, `Deleted banner "${doomed?.title ?? id}"`);
     return json({ ok: true });
   } catch (error) {
     return serverError(error);

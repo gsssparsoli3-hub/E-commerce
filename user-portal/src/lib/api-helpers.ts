@@ -30,6 +30,13 @@ export function unauthorized(message = "Please sign in to continue") {
   return NextResponse.json({ error: message }, { status: 401 });
 }
 
+export function tooManyRequests(message = "Too many requests. Please slow down and try again shortly.", retryAfterSec = 60) {
+  return NextResponse.json(
+    { error: message },
+    { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(retryAfterSec))) } },
+  );
+}
+
 export function forbidden(message = "You do not have access to this resource") {
   return NextResponse.json({ error: message }, { status: 403 });
 }
@@ -55,4 +62,13 @@ export function slugify(input: string): string {
 
 export function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+/**
+ * Sanity-check an opaque resource id (cuid-style, 25 chars; order numbers ~16)
+ * before it reaches the database. Rejects empty and oversized values so
+ * garbage input fails fast with 400 instead of being passed to Prisma.
+ */
+export function isValidId(id: string): boolean {
+  return id.length > 0 && id.length <= 64;
 }

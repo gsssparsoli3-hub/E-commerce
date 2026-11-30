@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { json, badRequest, forbidden, notFound, serverError } from "@/lib/api-helpers";
 import { requireAdmin } from "@/lib/auth";
+import { logAdmin } from "@/lib/audit";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -35,6 +36,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       },
     });
 
+    void logAdmin(
+      admin, "review.update", "Review", id,
+      `${status === "PUBLISHED" ? "Published" : "Hid"} a ${review.rating}-star review on "${review.productId}"`
+    );
+
     return json({ ok: true, status });
   } catch (error) {
     return serverError(error);
@@ -66,6 +72,8 @@ export async function DELETE(req: NextRequest, { params }: Params) {
         reviewCount: agg._count.rating,
       },
     });
+
+    void logAdmin(admin, "review.delete", "Review", id, `Deleted a ${review.rating}-star review`);
 
     return json({ ok: true });
   } catch (error) {

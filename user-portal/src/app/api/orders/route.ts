@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, serverError, unauthorized } from "@/lib/api-helpers";
+import { json, badRequest, serverError, unauthorized, isValidId } from "@/lib/api-helpers";
 import { getSessionUser } from "@/lib/auth";
 import { serializeOrder } from "@/lib/serializers";
 import { computeDiscount, computeShipping } from "@/lib/pricing";
@@ -40,10 +40,15 @@ export async function POST(req: NextRequest) {
     const user = await getSessionUser(req);
     if (!user) return unauthorized("Sign in to place an order");
 
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const paymentMethod = body.paymentMethod === "RAZORPAY" ? "RAZORPAY" : "COD";
     const addressId = String(body.addressId ?? "");
     const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : null;
+
+    // Buy-now item lists are client-supplied — bound their size (cart fallback is DB-scoped)
+    if (Array.isArray(body.items) && body.items.length > 50) {
+      return badRequest("An order can contain at most 50 different items");
+    }
 
     // ---- Resolve items: buy-now (single) or entire cart ----
     // Each item may reference a variant: { productId, quantity, variantId? }.

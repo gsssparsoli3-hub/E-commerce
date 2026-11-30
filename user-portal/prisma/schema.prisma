@@ -31,6 +31,7 @@ model User {
   returns       ReturnRequest[]
   stockAlerts   BackInStockAlert[]
   notifications Notification[]
+  auditLogs     AdminAuditLog[]
 
   @@index([role])
   @@index([status])
@@ -173,7 +174,9 @@ model CartItem {
   variantId String   @default("") // "" = no variant (whole-product line)
   quantity  Int      @default(1)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // last cart activity (abandoned-cart detection)
 
+  @@index([userId])
   @@unique([userId, productId, variantId])
 }
 
@@ -343,6 +346,26 @@ model Notification {
   createdAt DateTime @default(now())
 
   @@index([userId, read])
+  @@index([createdAt])
+}
+
+// ============ ADMIN AUDIT LOG ============
+
+// One row per admin mutation (who did what, to which entity, when). Written
+// fire-and-forget from admin API routes — a logging failure must never break
+// the mutation it describes. entityId is a string so it fits any model's id.
+model AdminAuditLog {
+  id        Int      @id @default(autoincrement())
+  adminId   String
+  admin     User     @relation(fields: [adminId], references: [id])
+  action    String   // e.g. "product.update", "order.refund", "user.role_change", "admin.login"
+  entity    String   // "Product" | "Order" | "User" | "Coupon" | ...
+  entityId  String?  // string so it fits any model's id
+  details   String?  // human-readable one-liner summary
+  createdAt DateTime @default(now())
+
+  @@index([adminId, createdAt])
+  @@index([action, createdAt])
   @@index([createdAt])
 }
 
