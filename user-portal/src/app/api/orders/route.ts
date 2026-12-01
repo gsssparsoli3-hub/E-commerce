@@ -62,14 +62,19 @@ export async function POST(req: NextRequest) {
 
     if (rawItems.length === 0) return badRequest("Your cart is empty");
 
-    // ---- Address ----
-    const address = addressId
-      ? await db.address.findFirst({ where: { id: addressId, userId: user.id } })
-      : null;
+    // ---- Address + settings + products in one parallel round-trip ----
+    // (independent reads on the money path: 3 queries, 1 await)
+    const [address, settings, products] = await Promise.all([
+      addressId
+        ? db.address.findFirst({ where: { id: addressId, userId: user.id } })
+        : Promise.resolve(null),
+      db.siteSetting.findUnique({ where: { id: "singleton" } }),
+      db.product.findMany({
+        where: { id: { in: rawItems.map((r) => String(r.productId)) } },
+        include: { variants: { where: { active: true } } },
+      }),
+    ]);
     if (!address) return badRequest("Please select a delivery address");
-
-    // ---- Validate products & compute totals from DB (single batched query, no N+1) ----
-    const settings = await db.siteSetting.findUnique({ where: { id: "singleton" } });
     if (!settings) return badRequest("Store is not configured yet");
 
     if (paymentMethod === "RAZORPAY" && (!settings.razorpayEnabled || !settings.razorpayKeyId || !settings.razorpayKeySecret)) {
@@ -79,11 +84,6 @@ export async function POST(req: NextRequest) {
       return badRequest("Cash on Delivery is currently disabled.");
     }
 
-    // Batch-fetch ALL products (with their active variants) in one query — no N+1
-    const products = await db.product.findMany({
-      where: { id: { in: rawItems.map((r) => String(r.productId)) } },
-      include: { variants: { where: { active: true } } },
-    });
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     const lineItems: {

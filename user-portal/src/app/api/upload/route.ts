@@ -5,7 +5,8 @@ import { json, badRequest, serverError, unauthorized, tooManyRequests } from "@/
 import { getSessionUser } from "@/lib/auth";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"];
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/x-icon", "image/vnd.microsoft.icon"]; // SVG rejected: stored same-origin, an uploaded SVG with embedded scripts is a stored-XSS vector
+const ALLOWED_EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".ico"]);
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 const BUCKET = "uploads";
 
@@ -71,11 +72,13 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get("file");
     if (!(file instanceof File)) return badRequest("No file provided");
-    if (!ALLOWED_TYPES.includes(file.type)) return badRequest("Only JPG, PNG, WebP, GIF, SVG or ICO images are allowed");
+    if (!ALLOWED_TYPES.includes(file.type)) return badRequest("Only JPG, PNG, WebP, GIF or ICO images are allowed");
     if (file.size > MAX_SIZE) return badRequest("Image must be smaller than 5MB");
 
-    const ext = path.extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".png";
-    const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
+    // Extension must match the MIME whitelist (defense against mislabeled files)
+    const ext = path.extname(file.name).toLowerCase();
+    const safeExt = ALLOWED_EXT.has(ext) ? ext : ".png";
+    const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${safeExt}`;
 
     try {
       const url = (await supabaseUpload(file, filename)) ?? (await localUpload(file, filename));

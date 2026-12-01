@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       id: user.id, name: user.name, email: user.email,
       phone: user.phone, role: user.role, avatar: user.avatar,
     };
-    const token = await signToken({ sub: user.id, role: user.role });
+    const token = await signToken({ sub: user.id, role: user.role, ver: user.tokenVersion });
     await setAuthCookie(token);
     return json({ user: safeUser, token }); // token returned for mobile clients
   } catch (error) {

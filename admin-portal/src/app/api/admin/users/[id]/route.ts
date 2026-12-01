@@ -104,6 +104,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (body.status !== undefined && ["ACTIVE", "BLOCKED"].includes(body.status)) data.status = body.status;
     if (body.role !== undefined && ["CUSTOMER", "ADMIN"].includes(body.role)) data.role = body.role;
 
+    // Blocking an account must also kill their live sessions — the status
+    // check in getSessionUser already 401s blocked users on the next request,
+    // but bumping tokenVersion additionally invalidates any token version
+    // logic and mobile Bearer tokens immediately.
+    if (data.status === "BLOCKED") data.tokenVersion = { increment: 1 };
+
     const updated = await db.user.update({
       where: { id },
       data,

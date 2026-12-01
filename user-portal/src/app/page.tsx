@@ -83,7 +83,9 @@ export default async function Page() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        // Escape "<" so admin-controlled strings (siteName etc.) can never break
+        // out of the script tag and inject markup into the homepage.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <EcommerceApp />
     </>

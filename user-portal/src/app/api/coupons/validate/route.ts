@@ -21,12 +21,14 @@ export async function POST(req: NextRequest) {
     const subtotal = Number(body.subtotal) || 0;
     if (!code) return badRequest("Enter a coupon code");
 
-    const settings = await db.siteSetting.findUnique({ where: { id: "singleton" } });
+    const [settings, coupon] = await Promise.all([
+      db.siteSetting.findUnique({ where: { id: "singleton" } }),
+      db.coupon.findUnique({ where: { code } }),
+    ]);
     if (settings && !settings.couponsEnabled) {
       return badRequest("Coupons are currently disabled");
     }
 
-    const coupon = await db.coupon.findUnique({ where: { code } });
     if (!coupon || coupon.status !== "ACTIVE") return badRequest("Invalid coupon code");
     if (coupon.expiresAt && coupon.expiresAt < new Date()) return badRequest("This coupon has expired");
     if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) return badRequest("This coupon has reached its usage limit");

@@ -39,11 +39,15 @@ export type StaleCart = {
   items: StaleItem[];
 };
 
-export async function loadStaleCartItems() {
+/** Load stale cart items (optionally scoped to one customer).
+ *  `take` caps the scan — stale rows are never deleted so this table only
+ *  grows; an unbounded findMany would slow every abandoned-carts view. */
+export async function loadStaleCartItems(opts: { userId?: string; take?: number } = {}) {
   const cutoff = new Date(Date.now() - STALE_DAYS * 24 * 3600 * 1000);
   return db.cartItem.findMany({
-    where: { updatedAt: { lt: cutoff } },
+    where: { updatedAt: { lt: cutoff }, ...(opts.userId ? { userId: opts.userId } : {}) },
     orderBy: { updatedAt: "desc" },
+    take: opts.take ?? 2000,
     include: {
       user: { select: { id: true, name: true, email: true } },
       product: {

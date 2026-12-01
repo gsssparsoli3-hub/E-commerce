@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { json, badRequest, serverError, unauthorized } from "@/lib/api-helpers";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, signToken, setAuthCookie } from "@/lib/auth";
 
 export async function PUT(req: NextRequest) {
   try {
@@ -10,7 +10,7 @@ export async function PUT(req: NextRequest) {
     if (!session) return unauthorized();
 
     const body = await req.json();
-    const updates: { name?: string; phone?: string | null; password?: string } = {};
+    const updates: { name?: string; phone?: string | null; password?: string; tokenVersion?: { increment: number } } = {};
 
     if (body.name !== undefined) {
       const name = String(body.name).trim();
@@ -30,14 +30,20 @@ export async function PUT(req: NextRequest) {
         return badRequest("New password must be at least 6 characters");
       }
       updates.password = bcrypt.hashSync(String(body.newPassword), 10);
+      // Kill every other session; re-issue a fresh cookie for this device below.
+      updates.tokenVersion = { increment: 1 };
     }
 
     const user = await db.user.update({
       where: { id: session.id },
       data: updates,
-      select: { id: true, name: true, email: true, phone: true, role: true, avatar: true },
+      select: { id: true, name: true, email: true, phone: true, role: true, avatar: true, tokenVersion: true },
     });
-    return json({ user });
+    const revoked = "password" in updates;
+    if (revoked) {
+      await setAuthCookie(await signToken({ sub: user.id, role: user.role, ver: user.tokenVersion }));
+    }
+    return json({ user, sessionsRevoked: revoked });
   } catch (error) {
     return serverError(error);
   }

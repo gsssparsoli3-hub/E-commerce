@@ -4,12 +4,35 @@ export function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status });
 }
 
+/** Cached JSON helper for public GET endpoints (Cache-Control + SWR headers). */
+export function cachedJson(
+  data: unknown,
+  opts: { sMaxage?: number; swr?: number; maxAge?: number } = {},
+) {
+  const sMaxage = opts.sMaxage ?? 60;
+  const swr = opts.swr ?? 300;
+  const maxAge = opts.maxAge ?? 30;
+  return NextResponse.json(data, {
+    status: 200,
+    headers: {
+      "Cache-Control": `public, max-age=${maxAge}, s-maxage=${sMaxage}, stale-while-revalidate=${swr}`,
+    },
+  });
+}
+
 export function badRequest(message = "Invalid request") {
   return NextResponse.json({ error: message }, { status: 400 });
 }
 
 export function unauthorized(message = "Please sign in to continue") {
   return NextResponse.json({ error: message }, { status: 401 });
+}
+
+export function tooManyRequests(message = "Too many requests. Please slow down and try again shortly.", retryAfterSec = 60) {
+  return NextResponse.json(
+    { error: message },
+    { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(retryAfterSec))) } },
+  );
 }
 
 export function forbidden(message = "You do not have access to this resource") {
@@ -37,4 +60,9 @@ export function slugify(input: string): string {
 
 export function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+/** Sanity-check an opaque resource id before it reaches the database. */
+export function isValidId(id: string): boolean {
+  return id.length > 0 && id.length <= 64;
 }

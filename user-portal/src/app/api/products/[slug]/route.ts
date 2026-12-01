@@ -17,8 +17,10 @@ export async function GET(
     });
     if (!product || product.status !== "ACTIVE") return notFound("Product not found");
 
-    // Fetch related + reviews + frequently-bought-together in parallel
-    const [related, reviews, fbtReviews, frequentlyBought] = await Promise.all([
+    // Fetch related + reviews + verified-purchase in parallel.
+    // ("Frequently bought together" = top-2 of related by soldCount — the same
+    // ordering — so it is derived below instead of a 5th duplicate query.)
+    const [related, reviews, fbtReviews] = await Promise.all([
       db.product.findMany({
         where: { categoryId: product.categoryId, status: "ACTIVE", id: { not: product.id } },
         take: 4,
@@ -44,17 +46,17 @@ export async function GET(
         select: { order: { select: { userId: true } } },
         distinct: ["orderId"],
       }),
-      // Frequently bought together: 2 top sellers from same category (different from related set)
-      db.product.findMany({
-        where: { categoryId: product.categoryId, status: "ACTIVE", id: { not: product.id } },
-        take: 2,
-        orderBy: { soldCount: "desc" },
-        select: { id: true, name: true, slug: true, price: true, mrp: true, images: true },
-      }),
     ]);
 
     // Build a set of user IDs who purchased this product (for verified-purchase badges)
     const verifiedUserIds = new Set(fbtReviews.map((oi) => oi.order.userId));
+
+    // Frequently bought together — derived from the related set already fetched
+    // (identical WHERE/orderBy; slicing avoids a 5th query on every PDP view).
+    const frequentlyBought = related.slice(0, 2).map((p) => {
+      const imgs = JSON.parse(p.images || "[]") as string[];
+      return { id: p.id, name: p.name, slug: p.slug, price: p.price, mrp: p.mrp, image: imgs[0] ?? "" };
+    });
 
     // NOTE: product detail is deliberately NOT served with s-maxage/SWR cache
     // headers — stock/price/variants must reflect admin edits and order-side

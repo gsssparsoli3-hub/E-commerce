@@ -40,7 +40,14 @@ export async function POST(req: NextRequest) {
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest("hex");
 
-    if (expected !== razorpay_signature) {
+    // Timing-safe compare (mirrors the webhook) — a plain !== comparison leaks
+    // signature bytes via response-time differences.
+    const sigBuf = Buffer.from(razorpay_signature, "utf-8");
+    const expBuf = Buffer.from(expected, "utf-8");
+    const signatureValid =
+      sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf);
+
+    if (!signatureValid) {
       await db.order.update({
         where: { id: order.id },
         data: { paymentStatus: "FAILED" },

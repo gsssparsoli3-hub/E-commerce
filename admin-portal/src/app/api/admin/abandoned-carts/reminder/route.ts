@@ -27,8 +27,9 @@ export async function POST(req: NextRequest) {
     if (!user) return badRequest("Customer not found");
     if (user.status === "BLOCKED") return badRequest("This customer is blocked");
 
-    // Re-load this user's stale items so the message reflects the real cart
-    const items = (await loadStaleCartItems()).filter((i) => i.userId === userId);
+    // Load ONLY this user's stale items (scoped query + grouped) so the message
+    // reflects the real cart without scanning every customer's carts.
+    const items = await loadStaleCartItems({ userId });
     const cart = groupStaleCarts(items)[0];
     if (!cart) return badRequest("This customer has no abandoned cart");
 

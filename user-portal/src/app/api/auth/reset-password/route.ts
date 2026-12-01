@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { db } from "@/lib/db";
 import { json, badRequest, serverError, tooManyRequests } from "@/lib/api-helpers";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
     if (password.length < 8) return badRequest("Password must be at least 8 characters");
 
     const resetToken = await db.passwordResetToken.findUnique({
-      where: { token },
+      where: { token: crypto.createHash("sha256").update(token).digest("hex") }, // tokens are stored hashed
       include: { user: true },
     });
 
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
     await db.$transaction([
       db.user.update({
         where: { id: resetToken.userId },
-        data: { password: bcrypt.hashSync(password, 10) },
+        data: { password: bcrypt.hashSync(password, 10), tokenVersion: { increment: 1 } }, // kill all sessions
       }),
       // Single-use: consume this token…
       db.passwordResetToken.update({

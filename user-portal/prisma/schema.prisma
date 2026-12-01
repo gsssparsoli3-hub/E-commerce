@@ -18,6 +18,7 @@ model User {
   phone     String?
   role      String   @default("CUSTOMER") // CUSTOMER | ADMIN
   status    String   @default("ACTIVE") // ACTIVE | BLOCKED
+  tokenVersion Int    @default(0) // bump to invalidate ALL existing sessions (password change/reset, block)
   avatar    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -34,7 +35,6 @@ model User {
   auditLogs     AdminAuditLog[]
 
   @@index([role])
-  @@index([status])
 }
 
 // Password reset tokens (single-use, 1h expiry)
@@ -125,7 +125,6 @@ model Product {
   @@index([status, rating])    // rating sort/filter
   @@index([status, soldCount]) // best-seller sort
   @@index([status, stock]) // low-stock / out-of-stock queries
-  @@index([slug])
 }
 
 model Review {
@@ -177,6 +176,7 @@ model CartItem {
   updatedAt DateTime @updatedAt // last cart activity (abandoned-cart detection)
 
   @@index([userId])
+  @@index([updatedAt]) // abandoned-cart staleness scan
   @@unique([userId, productId, variantId])
 }
 
@@ -226,10 +226,10 @@ model Order {
   events OrderEvent[]
   returns ReturnRequest[]
 
-  @@index([userId])
+  @@index([userId, createdAt]) // per-user order list (newest first)
   @@index([status])
   @@index([paymentStatus])
-  @@index([createdAt])
+  @@index([razorpayOrderId]) // webhook/verify lookup — money-critical retry path
 }
 
 // Audit trail — one row per status / payment / tracking change
@@ -244,7 +244,6 @@ model OrderEvent {
   createdAt DateTime @default(now())
 
   @@index([orderId])
-  @@index([createdAt])
 }
 
 model OrderItem {
@@ -261,6 +260,10 @@ model OrderItem {
   variantLabel String? // snapshot at order time ("XL", "Black", …)
 
   returnItems ReturnItem[]
+
+  // Hottest relation in the DB: every order read includes items.
+  @@index([orderId])
+  @@index([productId]) // verified-purchase checks, admin product-delete guard
 }
 
 // ============ RETURNS & REFUNDS (RMA) ============
@@ -346,7 +349,7 @@ model Notification {
   createdAt DateTime @default(now())
 
   @@index([userId, read])
-  @@index([createdAt])
+  @@index([userId, createdAt]) // per-user notification list (newest first)
 }
 
 // ============ ADMIN AUDIT LOG ============
@@ -366,6 +369,7 @@ model AdminAuditLog {
 
   @@index([adminId, createdAt])
   @@index([action, createdAt])
+  @@index([entity, createdAt]) // audit-log viewer entity filter
   @@index([createdAt])
 }
 

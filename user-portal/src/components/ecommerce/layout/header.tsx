@@ -151,7 +151,10 @@ export function Header() {
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         onClick={() => {
-                          window.location.href = settings.adminUrl as string;
+                          // Scheme gate: the URL comes from admin settings — never
+                          // honor javascript: / data: style injections.
+                          const url = String(settings.adminUrl);
+                          if (/^https?:\/\//i.test(url)) window.location.href = url;
                         }}
                         className="font-semibold text-primary"
                       >

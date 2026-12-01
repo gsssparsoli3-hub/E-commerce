@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import crypto from "crypto";
 import { db } from "@/lib/db";
 import { json, badRequest, serverError, isEmail, tooManyRequests } from "@/lib/api-helpers";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
@@ -38,18 +39,25 @@ export async function POST(req: NextRequest) {
     if (user) {
       // ~72 chars of entropy: a UUID plus a second UUID with dashes stripped
       const token = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
+      // Store only the SHA-256 of the token — a DB leak must not expose live
+      // reset links. The raw token goes out in the email only.
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
 
       // One outstanding link per user — invalidate previous unused tokens
       await db.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
       await db.passwordResetToken.create({
         data: {
           userId: user.id,
-          token,
+          token: tokenHash,
           expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
         },
       });
 
-      const origin = req.headers.get("origin") || req.nextUrl.origin;
+      // Build the link from the configured site origin — req.headers.origin is
+      // client-supplied and would let an attacker craft phishing links that
+      // point at their own origin while embedding a valid token.
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+      const origin = siteUrl && /^https?:\/\//.test(siteUrl) ? siteUrl.replace(/\/$/, "") : `https://${req.nextUrl.host}`;
       const resetUrl = `${origin}/#/reset-password?token=${token}`;
 
       // sendEmail is a safe no-op (returns false) when SMTP is unconfigured,

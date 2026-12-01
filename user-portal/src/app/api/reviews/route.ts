@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { json, badRequest, notFound, serverError, unauthorized, isValidId, tooManyRequests } from "@/lib/api-helpers";
+import { json, badRequest, notFound, serverError, unauthorized, isValidId, tooManyRequests, cachedJson } from "@/lib/api-helpers";
 import { getSessionUser } from "@/lib/auth";
 import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 
@@ -19,7 +19,9 @@ export async function GET(req: NextRequest) {
       },
       take: 50,
     });
-    return json({ reviews });
+    // Public, PUBLISHED-only, non-sensitive → safe to cache (repeat PDP views
+    // stop hitting the DB for the review section).
+    return cachedJson({ reviews }, { sMaxage: 60, swr: 300 });
   } catch (error) {
     return serverError(error);
   }
