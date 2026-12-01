@@ -7,6 +7,7 @@ import { computeDiscount, computeShipping } from "@/lib/pricing";
 import { formatINR } from "@/lib/format";
 import { sendEmail, emailButton } from "@/lib/email";
 import { notifyUser } from "@/lib/notifications";
+import { createUpiGatewayOrder, UpiGatewayError } from "@/lib/upi-gateway";
 
 const orderWithItems = {
   items: true,
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
 /**
  * POST /api/orders — place an order.
  * Prices/stock/coupon are all recomputed server-side (client totals are never trusted).
- * paymentMethod: "COD" | "RAZORPAY"
+ * paymentMethod: "COD" | "RAZORPAY" | "UPI" (self-hosted UPI gateway)
  */
 export async function POST(req: NextRequest) {
   try {
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     if (!user) return unauthorized("Sign in to place an order");
 
     const body = await req.json().catch(() => ({}));
-    const paymentMethod = body.paymentMethod === "RAZORPAY" ? "RAZORPAY" : "COD";
+    const paymentMethod = ["RAZORPAY", "UPI"].includes(body.paymentMethod) ? body.paymentMethod : "COD";
     const addressId = String(body.addressId ?? "");
     const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : null;
 
@@ -82,6 +83,9 @@ export async function POST(req: NextRequest) {
     }
     if (paymentMethod === "COD" && !settings.codEnabled) {
       return badRequest("Cash on Delivery is currently disabled.");
+    }
+    if (paymentMethod === "UPI" && (!settings.upiGatewayEnabled || !settings.upiGatewayUrl || !settings.upiGatewayApiKey || !settings.upiGatewayApiSecret)) {
+      return badRequest("UPI payments are currently unavailable. Please choose another payment method.");
     }
 
     const productMap = new Map(products.map((p) => [p.id, p]));
@@ -210,6 +214,27 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // ---- UPI Gateway: create the gateway order for UPI payments ----
+    // (Self-hosted gateway — payment confirmation arrives via signed webhook
+    // or the customer-status poll; the deep link + hosted checkout URL are
+    // persisted on the order so the payment view survives refreshes.)
+    let upi: { paymentUrl: string; upiIntent: string; expiresAt: string | null } | null = null;
+    if (paymentMethod === "UPI") {
+      try {
+        const gwOrder = await createUpiGatewayOrder(settings, total, orderNumber);
+        await db.order.update({
+          where: { id: order.id },
+          data: { upiOrderId: gwOrder.orderId, upiIntentUrl: gwOrder.upiIntent, upiPayUrl: gwOrder.paymentUrl },
+        });
+        upi = { paymentUrl: gwOrder.paymentUrl, upiIntent: gwOrder.upiIntent, expiresAt: gwOrder.expiresAt };
+      } catch (gwError) {
+        // Gateway unreachable — roll the order back so stock/coupon aren't silently lost
+        await db.order.update({ where: { id: order.id }, data: { status: "CANCELLED", paymentStatus: "FAILED" } });
+        const reason = gwError instanceof UpiGatewayError ? gwError.message : "UPI gateway could not be reached.";
+        return badRequest(`${reason} Please try again or choose another payment method.`);
+      }
+    }
+
     // ---- Clear cart for cart-based orders ----
     if (!Array.isArray(body.items)) {
       await db.cartItem.deleteMany({ where: { userId: user.id } });
@@ -220,7 +245,7 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       type: "ORDER",
       title: `Order ${orderNumber} placed`,
-      body: `Thanks for your order! ${formatINR(order.total)} (${paymentMethod === "COD" ? "Cash on Delivery" : "Online Payment"}). We'll notify you as it progresses.`,
+      body: `Thanks for your order! ${formatINR(order.total)} (${paymentMethod === "COD" ? "Cash on Delivery" : paymentMethod === "UPI" ? "UPI Payment" : "Online Payment"}). We'll notify you as it progresses.`,
       link: "/orders",
     });
 
@@ -232,7 +257,7 @@ export async function POST(req: NextRequest) {
       html: `
         <p>Hi ${user.name}, thanks for your order!</p>
         <p>Order <strong>${order.orderNumber}</strong> for <strong>${formatINR(order.total)}</strong>
-        (${paymentMethod === "COD" ? "Cash on Delivery" : "Online Payment"}) is placed and being processed.</p>
+        (${paymentMethod === "COD" ? "Cash on Delivery" : paymentMethod === "UPI" ? "UPI payment — pay from the order page or the payment link" : "Online Payment"}) is placed and being processed.</p>
         <p style="margin-bottom:4px;">Items in this order:</p>
         <ul style="margin:0;padding-left:20px;">${order.items
           .map((it) => `<li>${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} × ${it.quantity}</li>`)
@@ -242,7 +267,7 @@ export async function POST(req: NextRequest) {
       `,
     }).catch(() => null);
 
-    return json({ order: serializeOrder(order), razorpay });
+    return json({ order: serializeOrder(order), razorpay, upi });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.startsWith("INSUFFICIENT_STOCK:")) {

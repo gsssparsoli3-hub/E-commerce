@@ -19,6 +19,8 @@ export async function GET(req: NextRequest) {
       settings: serializeSettings(setting),
       hasRazorpayKeys: Boolean(setting.razorpayKeyId && setting.razorpayKeySecret),
       hasWebhookSecret: Boolean(setting.razorpayWebhookSecret),
+      hasUpiGatewayKeys: Boolean(setting.upiGatewayApiKey && setting.upiGatewayApiSecret),
+      hasUpiWebhookSecret: Boolean(setting.upiGatewayWebhookSecret),
       hasSMTP: Boolean(setting.smtpHost && setting.smtpUser && setting.smtpPass),
     });
   } catch (error) {
@@ -54,7 +56,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const booleans = [
-      "codEnabled", "razorpayEnabled", "wishlistEnabled", "reviewsEnabled",
+      "codEnabled", "razorpayEnabled", "upiGatewayEnabled", "wishlistEnabled", "reviewsEnabled",
       "couponsEnabled", "maintenanceMode",
     ] as const;
     for (const key of booleans) {
@@ -67,6 +69,18 @@ export async function PUT(req: NextRequest) {
     if (body.razorpayKeyId !== undefined) data.razorpayKeyId = String(body.razorpayKeyId).trim() || null;
     if (body.razorpayKeySecret !== undefined) data.razorpayKeySecret = String(body.razorpayKeySecret).trim() || null;
     if (body.razorpayWebhookSecret !== undefined) data.razorpayWebhookSecret = String(body.razorpayWebhookSecret).trim() || null;
+
+    // UPI Gateway (self-hosted — github.com/mynkdev-21/upi-gateway)
+    if (body.upiGatewayUrl !== undefined) {
+      const url = String(body.upiGatewayUrl).trim();
+      if (url && !/^https?:\/\//.test(url)) {
+        return badRequest("UPI gateway URL must start with http:// or https:// (e.g. https://pay.yourstore.com)");
+      }
+      data.upiGatewayUrl = url.replace(/\/+$/, "") || null;
+    }
+    if (body.upiGatewayApiKey !== undefined) data.upiGatewayApiKey = String(body.upiGatewayApiKey).trim() || null;
+    if (body.upiGatewayApiSecret !== undefined) data.upiGatewayApiSecret = String(body.upiGatewayApiSecret).trim() || null;
+    if (body.upiGatewayWebhookSecret !== undefined) data.upiGatewayWebhookSecret = String(body.upiGatewayWebhookSecret).trim() || null;
 
     // SMTP (email) settings
     if (body.smtpHost !== undefined) data.smtpHost = String(body.smtpHost).trim() || null;
@@ -88,7 +102,7 @@ export async function PUT(req: NextRequest) {
       create: { id: "singleton", ...data },
     });
     // Audit — never log the values of secret fields, only that they changed
-    const secretKeys = new Set(["razorpayKeySecret", "razorpayWebhookSecret", "smtpPass"]);
+    const secretKeys = new Set(["razorpayKeySecret", "razorpayWebhookSecret", "smtpPass", "upiGatewayApiSecret", "upiGatewayWebhookSecret"]);
     const changedKeys = Object.keys(data)
       .map((k) => (secretKeys.has(k) ? `${k} (value hidden)` : k))
       .join(", ");
@@ -100,6 +114,8 @@ export async function PUT(req: NextRequest) {
       settings: serializeSettings(setting),
       hasRazorpayKeys: Boolean(setting.razorpayKeyId && setting.razorpayKeySecret),
       hasWebhookSecret: Boolean(setting.razorpayWebhookSecret),
+      hasUpiGatewayKeys: Boolean(setting.upiGatewayApiKey && setting.upiGatewayApiSecret),
+      hasUpiWebhookSecret: Boolean(setting.upiGatewayWebhookSecret),
       hasSMTP: Boolean(setting.smtpHost && setting.smtpUser && setting.smtpPass),
     });
   } catch (error) {

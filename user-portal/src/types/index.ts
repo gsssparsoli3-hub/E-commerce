@@ -125,6 +125,8 @@ export type Order = {
   paymentMethod: string;
   paymentStatus: string;
   paymentId: string | null;
+  upiIntentUrl: string | null;
+  upiPayUrl: string | null;
   status: string;
   courierName: string | null;
   trackingNumber: string | null;
@@ -179,6 +181,7 @@ export type SiteSettings = {
   seoKeywords: string | null;
   codEnabled: boolean;
   razorpayEnabled: boolean;
+  upiGatewayEnabled: boolean;
   shippingFee: number;
   freeShippingAbove: number;
   wishlistEnabled: boolean;

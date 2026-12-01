@@ -208,6 +208,10 @@ model Order {
   paymentStatus  String   @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
   paymentId      String? // gateway payment id
   razorpayOrderId String?
+  // UPI Gateway (self-hosted, e.g. github.com/mynkdev-21/upi-gateway)
+  upiOrderId     String? // gateway order id (ORD...)
+  upiIntentUrl   String? // upi://pay?... deep link (device UPI apps)
+  upiPayUrl      String? // hosted checkout page (QR code)
   status         String   @default("PLACED") // PLACED | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
   notes          String?
   // Shipping & tracking (set when admin marks SHIPPED)
@@ -230,6 +234,7 @@ model Order {
   @@index([status])
   @@index([paymentStatus])
   @@index([razorpayOrderId]) // webhook/verify lookup — money-critical retry path
+  @@index([upiOrderId]) // UPI gateway webhook lookup
 }
 
 // Audit trail — one row per status / payment / tracking change
@@ -352,6 +357,19 @@ model Notification {
   @@index([userId, createdAt]) // per-user notification list (newest first)
 }
 
+// Webhook delivery dedup — the UPI gateway delivers events AT LEAST once and
+// possibly out of order. event_id has a unique constraint so a replayed
+// delivery is recognized as already-processed before any effect is applied.
+model WebhookEvent {
+  id        String   @id @default(cuid())
+  eventId   String   @unique // gateway event_id
+  source    String   @default("upi-gateway")
+  payload   String // raw request body (audit)
+  createdAt DateTime @default(now())
+
+  @@index([source, createdAt])
+}
+
 // ============ ADMIN AUDIT LOG ============
 
 // One row per admin mutation (who did what, to which entity, when). Written
@@ -426,6 +444,12 @@ model SiteSetting {
   razorpayKeyId      String?
   razorpayKeySecret  String?
   razorpayWebhookSecret String? // for verifying webhook signatures
+  // UPI Gateway (self-hosted — https://github.com/mynkdev-21/upi-gateway)
+  upiGatewayEnabled      Boolean  @default(false)
+  upiGatewayUrl          String?  // e.g. https://pay.yourstore.com (no trailing slash)
+  upiGatewayApiKey       String?  // merchant API key (key_... / test_key_...)
+  upiGatewayApiSecret    String?  // merchant API secret (sec_... / test_sec_...)
+  upiGatewayWebhookSecret String? // dashboard "Live webhook signing secret" (timestamped HMAC)
   // Email (SMTP — provider-agnostic: Gmail, SES, Resend SMTP, Brevo…)
   smtpHost           String?
   smtpPort           Int      @default(587)

@@ -107,6 +107,8 @@ export function serializeSettings(setting: {
   seoKeywords: string | null;
   codEnabled: boolean;
   razorpayEnabled: boolean;
+  upiGatewayEnabled: boolean;
+  upiGatewayUrl: string | null;
   shippingFee: number;
   freeShippingAbove: number;
   wishlistEnabled: boolean;
@@ -131,6 +133,8 @@ export function serializeSettings(setting: {
     seoKeywords: setting.seoKeywords,
     codEnabled: setting.codEnabled,
     razorpayEnabled: setting.razorpayEnabled,
+    upiGatewayEnabled: setting.upiGatewayEnabled,
+    upiGatewayUrl: setting.upiGatewayUrl,
     shippingFee: setting.shippingFee,
     freeShippingAbove: setting.freeShippingAbove,
     wishlistEnabled: setting.wishlistEnabled,

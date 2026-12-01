@@ -174,6 +174,8 @@ export type SiteSettings = {
   seoKeywords: string | null;
   codEnabled: boolean;
   razorpayEnabled: boolean;
+  upiGatewayEnabled: boolean;
+  upiGatewayUrl: string | null;
   shippingFee: number;
   freeShippingAbove: number;
   wishlistEnabled: boolean;

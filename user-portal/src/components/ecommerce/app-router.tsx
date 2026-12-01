@@ -30,6 +30,7 @@ const WishlistView = dynamicView(() => import("./store/wishlist-view").then((m) 
 const ProfileView = dynamicView(() => import("./store/profile-view").then((m) => ({ default: m.ProfileView })));
 const TrackView = dynamicView(() => import("./store/track-view").then((m) => ({ default: m.TrackView })));
 const ResetPasswordView = dynamicView(() => import("./store/reset-password-view").then((m) => ({ default: m.ResetPasswordView })));
+const UpiPaymentView = dynamicView(() => import("./store/upi-payment-view").then((m) => ({ default: m.UpiPaymentView })));
 
 /** Client-side view switch for the storefront (hash router). */
 export function AppRouter() {
@@ -48,6 +49,7 @@ export function AppRouter() {
     profile: "My Account",
     track: "Track Order",
     "reset-password": "Reset Password",
+    "upi-pay": "Complete UPI Payment",
   };
   // product titles are set by ProductView (needs the fetched product name)
   useDocumentTitle(root && root !== "product" ? VIEW_TITLES[root] : null);
@@ -75,6 +77,8 @@ export function AppRouter() {
       return <TrackView />;
     case "reset-password":
       return <ResetPasswordView />;
+    case "upi-pay":
+      return param ? <UpiPaymentView orderId={param} /> : <NotFound onHome={() => navigate("/")} />;
     default:
       return <NotFound onHome={() => navigate("/")} />;
   }

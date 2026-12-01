@@ -13,7 +13,7 @@ import { api } from "@/lib/client-api";
 import type { Address, Order } from "@/types";
 import { loadRazorpayScript } from "./checkout/razorpay";
 import { AddressSection } from "./checkout/address-section";
-import { PaymentSection } from "./checkout/payment-section";
+import { PaymentSection, type PaymentMethod } from "./checkout/payment-section";
 import { OrderSummary, computeShipping, computeDiscount } from "./checkout/order-summary";
 
 /**
@@ -30,7 +30,7 @@ export function CheckoutView() {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<string>("");
   const [showAddressForm, setShowAddressForm] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<"COD" | "RAZORPAY">("COD");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("COD");
   const [placing, setPlacing] = useState(false);
   const [newAddress, setNewAddress] = useState({
     fullName: "", phone: "", line1: "", line2: "", city: "", state: "", pincode: "",
@@ -54,8 +54,10 @@ export function CheckoutView() {
   }, [user]);
 
   useEffect(() => {
-    if (settings?.razorpayEnabled && !settings?.codEnabled) setPaymentMethod("RAZORPAY");
-    if (settings?.codEnabled && !settings?.razorpayEnabled) setPaymentMethod("COD");
+    const upiOnly = !settings?.codEnabled && !settings?.razorpayEnabled && settings?.upiGatewayEnabled;
+    if (upiOnly) setPaymentMethod("UPI");
+    if (!settings?.codEnabled && settings?.razorpayEnabled) setPaymentMethod("RAZORPAY");
+    if (settings?.codEnabled && !settings?.razorpayEnabled && !settings?.upiGatewayEnabled) setPaymentMethod("COD");
   }, [settings]);
 
   if (!user) {
@@ -111,15 +113,23 @@ export function CheckoutView() {
     }
     setPlacing(true);
     try {
-      const res = await api<{ order: Order; razorpay: { keyId: string; orderId: string; amount: number } | null }>(
-        "/orders",
-        {
-          method: "POST",
-          body: JSON.stringify({ addressId: selectedAddress, paymentMethod, couponCode: coupon?.code ?? null }),
-        }
-      );
+      const res = await api<{
+        order: Order;
+        razorpay: { keyId: string; orderId: string; amount: number } | null;
+        upi: { paymentUrl: string; upiIntent: string; expiresAt: string | null } | null;
+      }>("/orders", {
+        method: "POST",
+        body: JSON.stringify({ addressId: selectedAddress, paymentMethod, couponCode: coupon?.code ?? null }),
+      });
 
-      if (paymentMethod === "RAZORPAY" && res.razorpay) {
+      if (paymentMethod === "UPI" && res.upi) {
+        await refresh();
+        setCoupon(null);
+        toast.success("Order placed — complete your UPI payment", {
+          description: `Order ${res.order.orderNumber} · ₹${(res.order.total / 100).toFixed(0)}`,
+        });
+        navigate(`/upi-pay/${res.order.id}`);
+      } else if (paymentMethod === "RAZORPAY" && res.razorpay) {
         const loaded = await loadRazorpayScript();
         if (!loaded || !window.Razorpay) {
           toast.error("Could not load payment gateway. Please try again.");
@@ -200,7 +210,7 @@ export function CheckoutView() {
           couponCode={coupon?.code}
           paymentMethod={paymentMethod}
           placing={placing}
-          disabled={placing || (!settings?.codEnabled && !settings?.razorpayEnabled)}
+          disabled={placing || (!settings?.codEnabled && !settings?.razorpayEnabled && !settings?.upiGatewayEnabled)}
           onPlace={placeOrder}
         />
       </div>

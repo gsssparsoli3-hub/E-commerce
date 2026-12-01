@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, BadgeCheck, ExternalLink, Loader2, Plug, ShieldCheck, Zap } from "lucide-react";
+import { AlertCircle, BadgeCheck, ExternalLink, Loader2, Plug, ShieldCheck, Smartphone, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client-api";
 import type { SiteSettings } from "@/types";
 
-/** Payments tab — COD + Razorpay gateway config with a LIVE setup guide and test-connection. */
+/** Payments tab — COD + Razorpay + UPI Gateway (self-hosted) config with a LIVE setup guide and test-connection. */
 export function PaymentsTab({
   settings,
   set,
@@ -22,6 +22,14 @@ export function PaymentsTab({
   webhookSecret,
   setWebhookSecret,
   hasWebhookSecret,
+  upiApiKey,
+  setUpiApiKey,
+  upiApiSecret,
+  setUpiApiSecret,
+  upiWebhookSecret,
+  setUpiWebhookSecret,
+  hasUpiKeys,
+  hasUpiWebhookSecret,
 }: {
   settings: SiteSettings;
   set: <K extends keyof SiteSettings>(key: K, value: SiteSettings[K]) => void;
@@ -34,6 +42,14 @@ export function PaymentsTab({
   webhookSecret?: string;
   setWebhookSecret?: (v: string) => void;
   hasWebhookSecret?: boolean;
+  upiApiKey?: string;
+  setUpiApiKey?: (v: string) => void;
+  upiApiSecret?: string;
+  setUpiApiSecret?: (v: string) => void;
+  upiWebhookSecret?: string;
+  setUpiWebhookSecret?: (v: string) => void;
+  hasUpiKeys?: boolean;
+  hasUpiWebhookSecret?: boolean;
 }) {
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; mode: string | null; message: string } | null>(null);
@@ -174,6 +190,107 @@ export function PaymentsTab({
                 Get your live/test keys from the Razorpay Dashboard → Settings → API Keys. Payments are verified
                 server-side with HMAC-SHA256 signature checks. In test mode use Razorpay test cards to try the full flow.
               </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* UPI Gateway (self-hosted) */}
+      <Card>
+        <CardContent className="space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="flex items-center gap-2 text-sm font-bold">
+                <Smartphone className="h-4 w-4 text-primary" /> UPI Gateway (self-hosted)
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Direct-to-account UPI QR payments — zero per-transaction fees. Deploy the open-source
+                <a href="https://github.com/mynkdev-21/upi-gateway" target="_blank" rel="noopener noreferrer" className="ml-1 inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
+                  upi-gateway <ExternalLink className="h-3 w-3" />
+                </a>
+                (multi-merchant, dynamic QR, auto-verification), then paste your merchant API keys here.
+              </p>
+            </div>
+          </div>
+
+          <ToggleRow
+            label="Accept UPI payments"
+            description="Customers pay by scanning a dynamic QR with any UPI app (GPay, PhonePe, Paytm, BHIM)"
+            checked={settings.upiGatewayEnabled}
+            onChange={(v) => set("upiGatewayEnabled", v)}
+          />
+
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+            <span className="font-semibold">Gateway status:</span>
+            {hasUpiKeys ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                <BadgeCheck className="h-3 w-3" /> API keys saved
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                <AlertCircle className="h-3 w-3" /> Not configured
+              </span>
+            )}
+            {hasUpiWebhookSecret ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                <ShieldCheck className="h-3 w-3" /> Webhook secret saved
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                <AlertCircle className="h-3 w-3" /> Webhook secret missing
+              </span>
+            )}
+            <span className="text-muted-foreground">
+              {settings.upiGatewayEnabled ? "· enabled at checkout" : "· disabled at checkout"}
+            </span>
+          </div>
+
+          {settings.upiGatewayEnabled && (
+            <div className="grid gap-4 rounded-xl border border-dashed p-4 sm:grid-cols-2">
+              <Field label="Gateway URL">
+                <Input
+                  value={settings.upiGatewayUrl ?? ""}
+                  onChange={(e) => set("upiGatewayUrl", e.target.value)}
+                  placeholder="https://pay.yourstore.com"
+                  className="font-mono"
+                />
+              </Field>
+              <Field label={`API Key ${hasUpiKeys ? "(saved — leave blank to keep)" : ""}`}>
+                <Input
+                  value={upiApiKey ?? ""}
+                  onChange={(e) => setUpiApiKey?.(e.target.value)}
+                  placeholder={hasUpiKeys ? "••••••••••••" : "key_xxx (or test_key_… for sandbox)"}
+                  className="font-mono"
+                />
+              </Field>
+              <Field label={`API Secret ${hasUpiKeys ? "(saved — leave blank to keep)" : ""}`}>
+                <Input
+                  type="password"
+                  value={upiApiSecret ?? ""}
+                  onChange={(e) => setUpiApiSecret?.(e.target.value)}
+                  placeholder={hasUpiKeys ? "••••••••••••" : "sec_xxx (or test_sec_… for sandbox)"}
+                  className="font-mono"
+                />
+              </Field>
+              <Field label={`Webhook Signing Secret ${hasUpiWebhookSecret ? "(saved — leave blank to keep)" : ""}`}>
+                <Input
+                  type="password"
+                  value={upiWebhookSecret ?? ""}
+                  onChange={(e) => setUpiWebhookSecret?.(e.target.value)}
+                  placeholder={hasUpiWebhookSecret ? "••••••••••••" : "Dashboard → API & Webhooks → Live webhook signing secret"}
+                  className="font-mono"
+                />
+              </Field>
+
+              <div className="rounded-lg border bg-muted/30 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                <p>
+                  <span className="font-semibold text-foreground">Webhook URL</span> to register in the gateway
+                  dashboard (Dashboard → API &amp; Webhooks):{" "}
+                  <span className="break-all font-mono">https://your-store-domain/api/payments/upi/webhook</span>.
+                  Events arrive signed (<span className="font-mono">X-Signature: t=…,v1=…</span>) and are verified
+                  server-side; duplicate deliveries are deduplicated automatically.
+                </p>
+              </div>
             </div>
           )}
         </CardContent>

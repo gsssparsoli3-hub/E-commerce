@@ -21,6 +21,8 @@ type SettingsResponse = {
   hasRazorpayKeys: boolean;
   hasSMTP: boolean;
   hasWebhookSecret: boolean;
+  hasUpiGatewayKeys: boolean;
+  hasUpiWebhookSecret: boolean;
 };
 
 /**
@@ -39,6 +41,11 @@ export function AdminSettingsView() {
   const [hasSMTP, setHasSMTP] = useState(false);
   const [webhookSecret, setWebhookSecret] = useState("");
   const [hasWebhookSecret, setHasWebhookSecret] = useState(false);
+  const [upiApiKey, setUpiApiKey] = useState("");
+  const [upiApiSecret, setUpiApiSecret] = useState("");
+  const [upiWebhookSecret, setUpiWebhookSecret] = useState("");
+  const [hasUpiKeys, setHasUpiKeys] = useState(false);
+  const [hasUpiWebhookSecret, setHasUpiWebhookSecret] = useState(false);
 
   useEffect(() => {
     api<SettingsResponse>("/admin/settings")
@@ -47,6 +54,8 @@ export function AdminSettingsView() {
         setHasKeys(r.hasRazorpayKeys);
         setHasSMTP(r.hasSMTP);
         setHasWebhookSecret(r.hasWebhookSecret);
+        setHasUpiKeys(r.hasUpiGatewayKeys);
+        setHasUpiWebhookSecret(r.hasUpiWebhookSecret);
       })
       .catch(() => null);
   }, []);
@@ -73,6 +82,8 @@ export function AdminSettingsView() {
         seoKeywords: settings.seoKeywords,
         codEnabled: settings.codEnabled,
         razorpayEnabled: settings.razorpayEnabled,
+        upiGatewayEnabled: settings.upiGatewayEnabled,
+        upiGatewayUrl: settings.upiGatewayUrl,
         shippingFee: settings.shippingFee,
         freeShippingAbove: settings.freeShippingAbove,
         wishlistEnabled: settings.wishlistEnabled,
@@ -98,6 +109,11 @@ export function AdminSettingsView() {
       if (smtp.from.trim()) payload.smtpFrom = smtp.from.trim();
       if (webhookSecret.trim()) payload.razorpayWebhookSecret = webhookSecret.trim();
 
+      // UPI Gateway — blank secret fields keep the saved values (same contract as Razorpay)
+      if (upiApiKey.trim()) payload.upiGatewayApiKey = upiApiKey.trim();
+      if (upiApiSecret) payload.upiGatewayApiSecret = upiApiSecret;
+      if (upiWebhookSecret.trim()) payload.upiGatewayWebhookSecret = upiWebhookSecret.trim();
+
       const res = await api<SettingsResponse>("/admin/settings", {
         method: "PUT",
         body: JSON.stringify(payload),
@@ -106,9 +122,14 @@ export function AdminSettingsView() {
       setHasKeys(res.hasRazorpayKeys);
       setHasSMTP(res.hasSMTP);
       setHasWebhookSecret(res.hasWebhookSecret);
+      setHasUpiKeys(res.hasUpiGatewayKeys);
+      setHasUpiWebhookSecret(res.hasUpiWebhookSecret);
       setRazorpayKeyId("");
       setRazorpaySecret("");
       setWebhookSecret("");
+      setUpiApiKey("");
+      setUpiApiSecret("");
+      setUpiWebhookSecret("");
       setSmtp((s) => ({ ...s, pass: "" }));
       await refetchSettings(); // live-apply color/name across the app
       toast.success("Settings saved — applied across the store");
@@ -162,6 +183,14 @@ export function AdminSettingsView() {
             webhookSecret={webhookSecret}
             setWebhookSecret={setWebhookSecret}
             hasWebhookSecret={hasWebhookSecret}
+            upiApiKey={upiApiKey}
+            setUpiApiKey={setUpiApiKey}
+            upiApiSecret={upiApiSecret}
+            setUpiApiSecret={setUpiApiSecret}
+            upiWebhookSecret={upiWebhookSecret}
+            setUpiWebhookSecret={setUpiWebhookSecret}
+            hasUpiKeys={hasUpiKeys}
+            hasUpiWebhookSecret={hasUpiWebhookSecret}
           />
         </TabsContent>
         <TabsContent value="email">

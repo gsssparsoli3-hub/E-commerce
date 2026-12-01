@@ -43,6 +43,8 @@ export function serializeOrder(order: {
   paymentMethod: string;
   paymentStatus: string;
   paymentId: string | null;
+  upiIntentUrl?: string | null;
+  upiPayUrl?: string | null;
   status: string;
   courierName: string | null;
   trackingNumber: string | null;
@@ -69,6 +71,8 @@ export function serializeOrder(order: {
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
     paymentId: order.paymentId,
+    upiIntentUrl: order.upiIntentUrl ?? null,
+    upiPayUrl: order.upiPayUrl ?? null,
     status: order.status,
     courierName: order.courierName,
     trackingNumber: order.trackingNumber,
@@ -106,6 +110,7 @@ export function serializeSettings(setting: {
   seoKeywords: string | null;
   codEnabled: boolean;
   razorpayEnabled: boolean;
+  upiGatewayEnabled: boolean;
   shippingFee: number;
   freeShippingAbove: number;
   wishlistEnabled: boolean;
@@ -130,6 +135,7 @@ export function serializeSettings(setting: {
     seoKeywords: setting.seoKeywords,
     codEnabled: setting.codEnabled,
     razorpayEnabled: setting.razorpayEnabled,
+    upiGatewayEnabled: setting.upiGatewayEnabled,
     shippingFee: setting.shippingFee,
     freeShippingAbove: setting.freeShippingAbove,
     wishlistEnabled: setting.wishlistEnabled,
